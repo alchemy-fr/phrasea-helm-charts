@@ -53,7 +53,7 @@ Commands:
   up        Configure minikube, deploy the stack and run the checks (default)
   test      Run the checks against an already deployed stack
   status    Show the release, pods and ingresses
-  down      Uninstall the release and delete its namespace (data included)
+  down      Uninstall the release, delete its namespace and its volumes (data included)
   destroy   Delete the minikube profile (and optionally the generated secrets)
 
 Options:
@@ -1030,13 +1030,46 @@ function cmd_status {
   kc -n "${NAMESPACE}" get pods,ingress
 }
 
+# Names of the persistent volumes bound, or once bound, to a claim of the namespace.
+function namespace_volumes {
+  kc get pv -o jsonpath="{range .items[?(@.spec.claimRef.namespace==\"${NAMESPACE}\")]}{.metadata.name}{\"\\n\"}{end}"
+}
+
 function cmd_down {
-  require_tools kubectl helm
+  require_tools minikube kubectl helm
   title "Uninstall ${RELEASE} from ${PROFILE}/${NAMESPACE}"
   confirm "Delete the release and the namespace ${NAMESPACE} with all its data?" || exit 0
+
+  # The volumes live in the minikube node: deleting the namespace while it is stopped would
+  # leave them behind, and a next install would get their data back.
+  case "$(minikube -p "${PROFILE}" status --format '{{.Host}}' 2> /dev/null || true)" in
+    Running) ;;
+    Stopped|Paused)
+      info "Starting minikube ${PROFILE} to delete the data it holds"
+      minikube start -p "${PROFILE}"
+      kc wait --for=condition=Ready node --all --timeout=300s > /dev/null
+      ;;
+    *) die "No minikube profile ${PROFILE}: nothing to delete" ;;
+  esac
+
   hm -n "${NAMESPACE}" uninstall "${RELEASE}" --wait --timeout 10m || true
   kc delete namespace "${NAMESPACE}" --wait=true --ignore-not-found
-  ok "Release and namespace deleted (the secrets file is kept, delete it to start from scratch)"
+
+  # The provisioner deletes the volumes of the deleted claims, and their directories, on its own,
+  # but not those of claims deleted while it was not running: they stay Released, their
+  # directory too, and the provisioner hands that directory over to the next claim of the same
+  # name.
+  local volumes deadline=$((SECONDS + 60))
+  while volumes=$(namespace_volumes) && [ -n "${volumes}" ] && [ "${SECONDS}" -lt "${deadline}" ]; do
+    sleep 2
+  done
+  if [ -n "${volumes}" ]; then
+    warn "Deleting the volumes left behind: $(echo ${volumes})"
+    kc delete pv ${volumes} --wait=true
+  fi
+  minikube -p "${PROFILE}" ssh -- sudo rm -rf "/tmp/hostpath-provisioner/${NAMESPACE}"
+
+  ok "Release, namespace and volumes deleted (the secrets file is kept, delete it to start from scratch)"
 }
 
 function cmd_destroy {

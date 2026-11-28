@@ -35,7 +35,7 @@ deployment:
 bin/minikube-test-deploy.sh            # asks every setting, then confirms each step
 bin/minikube-test-deploy.sh --yes      # same, with the defaults / env values, no question
 bin/minikube-test-deploy.sh test       # only the checks, against the deployed stack
-bin/minikube-test-deploy.sh down       # uninstall the release and delete its namespace
+bin/minikube-test-deploy.sh down       # uninstall the release, delete its namespace and its volumes
 bin/minikube-test-deploy.sh destroy    # delete the minikube profile
 ```
 
