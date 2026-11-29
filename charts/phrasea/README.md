@@ -110,6 +110,29 @@ parade:
   nodeSelector: {}
 ```
 
+### Lend
+
+Lend (physical object catalogs and loans) is a dependency chart too, disabled by
+default. It does not inherit the values of this chart either:
+
+```yaml
+lend:
+  enabled: true
+  publicHost: example.com            # lend.example.com and api-lend.example.com
+  keycloak:
+    url: https://keycloak.example.com
+  lendApi:
+    databoxApiUrl: https://api-databox.example.com
+    database:
+      url: postgres://user:password@host:5432/lend
+  lendWorker:
+    mail:
+      starttls: "false"              # when mailpit.enabled
+```
+
+Its Keycloak configurator runs after the Phrasea one and uses the `keycloak`
+Secret; the images are pulled with `ecr-pull-secret`.
+
 ### TLS
 
 You can enable wildcard TLS:

@@ -1454,6 +1454,34 @@ parade:
     analytics:
       existingConfigMapName: "matomo"
 
+# Lend (physical object catalogs and loans), deployed in the same namespace.
+# Like parade, it does not inherit the values of this chart: set publicHost,
+# keycloak.url, lendApi.databoxApiUrl and lendApi.database.url under `lend`.
+lend:
+  enabled: false
+  ingress:
+    enabled: true
+    className: traefik
+  nodeSelector: {}
+  postgresql:
+    enabled: false
+  acme:
+    enabled: false
+  ecrTokenRefresher:
+    enabled: false
+  imagePullSecrets:
+    - name: ecr-pull-secret
+  keycloakConfigurator:
+    enabled: true
+    keycloakInternalUrl: "http://keycloak"
+    masterAdminSecretName: "keycloak"
+  lendWorker:
+    mail:
+      existingConfigMapName: "mailer"
+      existingSecretName: "mailer"
+      # Set to "false" when mailpit.enabled (mailpit:1025 offers no STARTTLS)
+      starttls: "true"
+
 newrelic:
   enabled: false
   licenceKey: ~
