@@ -259,7 +259,9 @@ MATOMO_URL: {{ required "Missing matomo.baseUrl" $glob.Values.matomo.baseUrl | q
 MATOMO_SITE_ID: {{ required "Missing matomo.siteId" $glob.Values.matomo.siteId | quote }}
 MATOMO_MEDIA_PLUGIN_ENABLED: {{ $glob.Values.matomo.mediaPluginEnabled | quote }}
 MATOMO_DISABLE_COOKIES: {{ $glob.Values.matomo.disableCookies | ternary "1" "0" | quote }}
+MATOMO_COOKIE_CONSENT: {{ $glob.Values.matomo.cookieConsent | ternary "1" "0" | quote }}
 {{- end }}
+ALLOW_INDEXING: {{ $ctx.client.allowIndexing | quote }}
 CSP_REPORT_ONLY: {{ $glob.Values.security.csp.reportOnly | quote }}
 CSP_EXTRA_SOURCES: {{ $glob.Values.security.csp.extraSources | quote }}
 {{- if $ctx.client }}
@@ -268,6 +270,14 @@ ALLOWED_FRAME_ANCESTORS: {{ $ctx.client.csp.allowedFrameAncestors | quote }}
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{/*
+Allowed file types of an app: its own allowedFileTypes, else the shared storage.allowedFileTypes.
+Usage: {{ include "app.allowedFileTypes" (dict "app" $.Values.databox "glob" $) }}
+*/}}
+{{- define "app.allowedFileTypes" -}}
+{{- .app.allowedFileTypes | default .glob.Values.storage.allowedFileTypes -}}
+{{- end -}}
 
 {{- define "ingress.apiVersion" -}}
 {{- if .Capabilities.APIVersions.Has "networking.k8s.io/v1/Ingress" -}}

@@ -24,7 +24,7 @@ data:
   DATABOX_TICKETING_JIRA_API_VERSION: {{ .jira.apiVersion | toString | quote }}
   {{- end }}
   {{- end }}
-  ALLOWED_FILE_TYPES: {{ $.Values.databox.allowedFileTypes | quote }}
+  ALLOWED_FILE_TYPES: {{ include "app.allowedFileTypes" (dict "app" . "glob" $) | quote }}
   MAX_UPLOAD_FILE_SIZE: {{ .maxUploadFileSize | quote }}
   {{- with .api.config.cloudFront.url }}
   CLOUD_FRONT_URL: {{ tpl . $ | quote }}

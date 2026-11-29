@@ -250,15 +250,26 @@ auth:
 notifications:
   enabled: true
 
+storage:
+  # Allowed file types of Databox, Uploader and Expose: "mime/type(.ext1,.ext2),…", each type with the extensions
+  # allowed for it. An upload is accepted when one entry matches its MIME type and lists its extension; "*" only stands
+  # for the subtype (a "*/*" entry fails every upload). An extension listed under a type its files are not of (".indd"
+  # under "image/*") is never accepted. Includes the output formats of the renditions that Databox publishes to Expose
+  # (webm, ogg, apng…). databox.allowedFileTypes, uploader.allowedFileTypes and expose.allowedFileTypes override it for
+  # one application. Empty, with no override, accepts every file.
+  allowedFileTypes: "image/*(.jpg,.jpeg,.jpe,.jfif,.bmp,.tif,.tiff,.gif,.png,.apng,.heic,.webp,.svg,.svgz,.psd,.psb,.psdt,.dng,.emf,.wmf,.eps,.epsf,.epsi,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.mrw,.orf,.pef,.dcr,.k25,.kdc),application/*(.pdf,.doc,.docx,.docm,.dot,.dotx,.dotm,.xls,.xlsx,.xlsm,.xlsb,.xlt,.xltx,.xltm,.xlam,.xlw,.ppt,.pptx,.pptm,.pot,.potx,.potm,.pps,.ppsx,.ppsm,.ppa,.ppam,.odt,.ods,.rtf,.wps,.csv,.xml,.psd,.psb,.psdt,.ai,.ait,.eps,.epsf,.epsi,.ps,.emf,.wmf,.mht,.mhtml,.idml,.idms,.icml,.aep,.prproj,.mxf,.ogg),text/*(.txt,.md,.csv,.htm,.html,.xml,.rtf),video/*(.mpg,.mpeg,.mov,.avi,.mp2,.mp4,.m4v,.mkv,.hevc,.wmv,.webm,.ogv,.ogg),audio/*(.aac,.aiff,.aif,.wav,.mp3,.mp2,.m4a,.m4r,.wma,.ogg,.oga,.opus,.flac,.ac3),application/x-indesign(.indd,.indt)"
+  # Usual type of the extensions for which the MIME database gives another type first, or none (same format), read by
+  # every API and worker. If you override it, start from this value.
+  preferredFileTypes: "video/x-ms-wmv(.wmv),video/mp4(.mp4),image/vnd.adobe.photoshop(.psb,.psdt),application/x-indesign(.indd,.indt),application/illustrator(.ait),application/vnd.adobe.aftereffects.project(.aep),application/vnd.adobe.indesign-idml-package(.idml),application/vnd.adobe.indesign-idms(.idms),application/vnd.adobe.incopy-icml(.icml),application/vnd.adobe.premiere-project(.prproj),application/vnd.ms-powerpoint(.ppa,.pot,.pps),application/vnd.ms-excel(.xlt,.xlw)"
+
 databox:
   enabled: true
   # this option enable the import of fixtures after setup
   # warning: this will erase existing data in databases.
   importFixtures: false
-  # Allowed file types: "mime/type(.ext1,.ext2),…", each type with the extensions allowed for it. An upload is
-  # accepted when one entry matches its MIME type and lists its extension; "*" only stands for the subtype
-  # (a "*/*" entry fails every upload). An empty value accepts every file.
-  allowedFileTypes: "image/*(.jpg,.jpeg,.jfif,.jpe,.bmp,.tif,.gif,.png,.heic,.webp,.svg,.svgz,.psd,.psb,.psdt,.eps,.epsf,.epsi,.emf,.wmf,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.mrw,.orf,.pef,.dcr,.k25,.kdc),application/*(.pdf,.ai,.ait,.eps,.epsf,.epsi,.ps,.psd,.psb,.psdt,.emf,.wmf,.indd,.indt,.idml,.idms,.icml,.doc,.docx,.docm,.dot,.dotm,.dotx,.rtf,.wps,.odt,.ods,.csv,.xls,.xlsx,.xlam,.xlsb,.xlsm,.xlt,.xltm,.xltx,.xlw,.ppt,.pptm,.pptx,.pps,.ppsm,.ppsx,.pot,.potm,.potx,.ppa,.ppam,.html,.htm,.mht,.mhtml,.aep,.prproj,.mxf,.ogg),text/*(.txt,.md,.csv,.rtf),video/*(.mpg,.mpeg,.mov,.avi,.mxf,.mp2,.mp4,.m4v,.m4a,.mkv,.hevc,.webm,.wmv,.ogg),audio/*(.ogg,.opus,.m4r,.ac3,.flac,.aac,.mp3,.mp2,.m4a,.aiff,.aif,.wav)"
+  # Allowed file types of this application, overriding storage.allowedFileTypes (same format); empty:
+  # storage.allowedFileTypes
+  allowedFileTypes: ""
   # Min size for multipart upload chunks in bytes (default 20Mb) - must be at least 5Mb for AWS S3 and some S3-compatible providers
   s3MultipartMinChunkSize: "20971520"
   # Max size for multipart upload chunks in bytes (default 5Gb)
@@ -293,10 +304,31 @@ databox:
       limits:
         cpu: "2000m"
         memory: "2048Mi"
+    # PHP-FPM pool of the API pods. Every busy FPM process holds a request: once maxChildren are busy, the next ones
+    # wait for a free one. Keep maxChildren x the PHP memory limit (132M), plus the shared opcache (256M), under the
+    # memory limit of the pod: 12 x 132M + 256M = 1.8G for 2Gi.
+    phpFpm:
+      pm: dynamic
+      maxChildren: 12
+      startServers: 3
+      minSpareServers: 2
+      maxSpareServers: 6
+      maxRequests: 500
     config:
       requestSignatureTtl: 86400
       # Days the audit log entries are kept (purged every night), 0 to keep them forever
       auditLogRetentionDays: 365
+      # Highest `timeout` (seconds) a rendition definition may set (ffmpeg modules, document_to_pdf), also the default
+      # timeout of the ffmpeg modules
+      maxRenditionBuildTime: 3600
+      # Files an export downloads at once (1 downloads them one by one)
+      exportDownloadConcurrency: 8
+      # Origins (scheme, host and port), comma separated, that the base URL of a Phraseanet or Expose integration, or
+      # of an LLM provider (AI describer), may reach on the private network besides phraseanet.baseUrl and
+      # expose.api.baseUrl, e.g. https://phraseanet.internal
+      integrationPrivateOrigins: ""
+      # Origins, comma separated, that the URL of a webhook may reach on the private network
+      webhookPrivateOrigins: ""
       roles:
         assetOwnerPropertyRequiredRole:
         collectionOwnerPropertyRequiredRole:
@@ -361,6 +393,9 @@ databox:
       tls: []
     oauthClient:
       id: databox-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: false
     # Optional custom logo (APP_LOGO_SRC)
     logoSrc:
     # Public Mapbox token (pk.*), exposed to the browser through MAPBOX_TOKEN.
@@ -385,8 +420,20 @@ databox:
         apiVersion: "3"
   worker:
     replicas: 1
+    # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
+    # transports in priority order, separated by ",", with an optional ":N" number of processes. Empty: the default of
+    # the image. Every transport must be consumed by this Deployment or by one of extraDeployments.
+    priorities: ""
+    # Additional worker Deployments (<app>-worker-<name>), e.g. to consume the heavy transports apart, each with its own
+    # priorities (required), replicas and resources (defaults to the ones above):
+    # - name: heavy
+    #   priorities: "p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low:2"
+    #   replicas: 1
+    #   resources: {}
+    extraDeployments: []
     # Override global resourceQuota for this service (true/false), defaults to global value
     # resourceQuota:
+    # Shared by every process of the worker, each having its own PHP memory limit: raise it with their number
     resources:
       requests:
         cpu: "100m"
@@ -533,9 +580,10 @@ expose:
   # this option enable the import of fixtures after setup
   # warning: this will erase existing data in databases.
   importFixtures: false
-  # Allowed file types: what Databox publishes there, i.e. the types of databox.allowedFileTypes plus the
-  # output formats of the renditions (webm, ogg, apng, tiff…). Same format as databox.allowedFileTypes.
-  allowedFileTypes: "image/*(.jpg,.jpeg,.jfif,.jpe,.bmp,.tif,.tiff,.gif,.png,.apng,.heic,.webp,.svg,.svgz,.psd,.psb,.psdt,.eps,.epsf,.epsi,.emf,.wmf,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.mrw,.orf,.pef,.dcr,.k25,.kdc),application/*(.pdf,.ai,.ait,.eps,.epsf,.epsi,.ps,.psd,.psb,.psdt,.emf,.wmf,.indd,.indt,.idml,.idms,.icml,.doc,.docx,.docm,.dot,.dotm,.dotx,.rtf,.wps,.odt,.ods,.csv,.xls,.xlsx,.xlam,.xlsb,.xlsm,.xlt,.xltm,.xltx,.xlw,.ppt,.pptm,.pptx,.pps,.ppsm,.ppsx,.pot,.potm,.potx,.ppa,.ppam,.html,.htm,.mht,.mhtml,.aep,.prproj,.mxf,.ogg),text/*(.txt,.md,.csv,.rtf),video/*(.mpg,.mpeg,.mov,.avi,.mxf,.mp2,.mp4,.m4v,.m4a,.mkv,.hevc,.webm,.ogv,.wmv,.ogg),audio/*(.ogg,.oga,.opus,.m4r,.ac3,.flac,.aac,.mp3,.mp2,.m4a,.aiff,.aif,.wav)"
+  # Allowed file types of Expose, overriding storage.allowedFileTypes (same format); empty: storage.allowedFileTypes.
+  # Must accept what Databox publishes there: the types allowed in Databox plus the output formats of the renditions
+  # (webm, ogg, apng, tiff…).
+  allowedFileTypes: ""
   # Min size for multipart upload chunks in bytes (default 20Mb) - must be at least 5Mb for AWS S3 and some S3-compatible providers
   s3MultipartMinChunkSize: "20971520"
   # Max size for multipart upload chunks in bytes (default 5Gb)
@@ -571,6 +619,16 @@ expose:
       limits:
         cpu: "2000m"
         memory: "2048Mi"
+    # PHP-FPM pool of the API pods. Every busy FPM process holds a request: once maxChildren are busy, the next ones
+    # wait for a free one. Keep maxChildren x the PHP memory limit (132M), plus the shared opcache (256M), under the
+    # memory limit of the pod: 12 x 132M + 256M = 1.8G for 2Gi.
+    phpFpm:
+      pm: dynamic
+      maxChildren: 12
+      startServers: 3
+      minSpareServers: 2
+      maxSpareServers: 6
+      maxRequests: 500
     config:
       requestSignatureTtl: 86400
       s3Storage:
@@ -611,6 +669,17 @@ expose:
     externalSecretName:
   worker:
     replicas: 1
+    # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
+    # transports in priority order, separated by ",", with an optional ":N" number of processes. Empty: the default of
+    # the image. Every transport must be consumed by this Deployment or by one of extraDeployments.
+    priorities: ""
+    # Additional worker Deployments (<app>-worker-<name>), e.g. to consume the heavy transports apart, each with its own
+    # priorities (required), replicas and resources (defaults to the ones above):
+    # - name: heavy
+    #   priorities: "p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low:2"
+    #   replicas: 1
+    #   resources: {}
+    extraDeployments: []
     # Override global resourceQuota for this service (true/false), defaults to global value
     # resourceQuota:
     resources:
@@ -653,6 +722,9 @@ expose:
       allowedFrameAncestors: ""
     oauthClient:
       id: expose-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: true
     mapbox:
       token: "define-me"
     logoUrl: ""
@@ -665,10 +737,9 @@ expose:
 
 uploader:
   enabled: true
-  # Allowed file types: "mime/type(.ext1,.ext2),…", each type with the extensions allowed for it. An upload is
-  # accepted when one entry matches its MIME type and lists its extension; "*" only stands for the subtype
-  # (a "*/*" entry fails every upload). An empty value accepts every file.
-  allowedFileTypes: "image/*(.jpg,.jpeg,.jfif,.jpe,.bmp,.tif,.gif,.png,.heic,.webp,.svg,.svgz,.psd,.psb,.psdt,.eps,.epsf,.epsi,.emf,.wmf,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.mrw,.orf,.pef,.dcr,.k25,.kdc),application/*(.pdf,.ai,.ait,.eps,.epsf,.epsi,.ps,.psd,.psb,.psdt,.emf,.wmf,.indd,.indt,.idml,.idms,.icml,.doc,.docx,.docm,.dot,.dotm,.dotx,.rtf,.wps,.odt,.ods,.csv,.xls,.xlsx,.xlam,.xlsb,.xlsm,.xlt,.xltm,.xltx,.xlw,.ppt,.pptm,.pptx,.pps,.ppsm,.ppsx,.pot,.potm,.potx,.ppa,.ppam,.html,.htm,.mht,.mhtml,.aep,.prproj,.mxf,.ogg),text/*(.txt,.md,.csv,.rtf),video/*(.mpg,.mpeg,.mov,.avi,.mxf,.mp2,.mp4,.m4v,.m4a,.mkv,.hevc,.webm,.wmv,.ogg),audio/*(.ogg,.opus,.m4r,.ac3,.flac,.aac,.mp3,.mp2,.m4a,.aiff,.aif,.wav)"
+  # Allowed file types of this application, overriding storage.allowedFileTypes (same format); empty:
+  # storage.allowedFileTypes
+  allowedFileTypes: ""
   # Min size for multipart upload chunks in bytes (default 20Mb) - must be at least 5Mb for AWS S3 and some S3-compatible providers
   s3MultipartMinChunkSize: "20971520"
   # Max size for multipart upload chunks in bytes (default 5Gb)
@@ -702,12 +773,25 @@ uploader:
       limits:
         cpu: "2000m"
         memory: "2048Mi"
+    # PHP-FPM pool of the API pods. Every busy FPM process holds a request: once maxChildren are busy, the next ones
+    # wait for a free one. Keep maxChildren x the PHP memory limit (132M), plus the shared opcache (256M), under the
+    # memory limit of the pod: 12 x 132M + 256M = 1.8G for 2Gi.
+    phpFpm:
+      pm: dynamic
+      maxChildren: 12
+      startServers: 3
+      minSpareServers: 2
+      maxSpareServers: 6
+      maxRequests: 500
     config:
       deleteAssetGracefulTime: 0
       # Maximum lifetime of an upload link, in days: every link must expire within it
       uploadLinkMaxTtl: 90
       # Downloads from a URL (POST /downloads) accepted per hour and per user
       downloadRateLimit: 30
+      # Origins (scheme, host and port), comma separated, of the targets notified on the private network besides
+      # Databox (databox.api.baseUrl), e.g. https://phraseanet.internal
+      targetPrivateOrigins: ""
       assetConsumerCommitUri:
       assetConsumerAccessToken:
       requestSignatureTtl: 3600
@@ -739,6 +823,17 @@ uploader:
     externalSecretName:
   worker:
     replicas: 1
+    # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
+    # transports in priority order, separated by ",", with an optional ":N" number of processes. Empty: the default of
+    # the image. Every transport must be consumed by this Deployment or by one of extraDeployments.
+    priorities: ""
+    # Additional worker Deployments (<app>-worker-<name>), e.g. to consume the heavy transports apart, each with its own
+    # priorities (required), replicas and resources (defaults to the ones above):
+    # - name: heavy
+    #   priorities: "p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low:2"
+    #   replicas: 1
+    #   resources: {}
+    extraDeployments: []
     # Override global resourceQuota for this service (true/false), defaults to global value
     # resourceQuota:
     resources:
@@ -779,6 +874,9 @@ uploader:
       tls: []
     oauthClient:
       id: uploader-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: false
   rabbitmq:
     vhost: uploader
   database:
@@ -828,6 +926,17 @@ dashboard:
   client:
     oauthClient:
       id: dashboard-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: false
+  # URLs of the dashboard tiles of the applications outside this chart, each tile hidden when its URL is empty
+  links:
+    parade:
+    consent:
+    lend:
+    order:
+    # Defaults to documentation.baseUrl when the documentation is enabled
+    documentation:
 
 documentation:
   # true for including documentation inside the deployment 
@@ -1139,6 +1248,28 @@ faceRecognition:
       cpu: "2000m"
       memory: "2Gi"
 
+# Apache Tika server (official image, Tesseract OCR included) of the Databox "Text extraction" integration: text of
+# the documents and OCR of the scanned pages and images.
+tika:
+  enabled: false
+  image:
+    # ~1 GB, with the eng, fra, deu, ita and spa Tesseract languages
+    repository: apache/tika
+    tag: 3.4.0.0-full
+    pullPolicy: IfNotPresent
+  replicas: 1
+  # Endpoint reached by the Databox API and worker (TIKA_URL)
+  url: http://tika:9998
+  # Override global resourceQuota for this service (true/false), defaults to global value
+  # resourceQuota:
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "3Gi"
+
 sockudo:
   enabled: true
   host: "ws.{{ .Values.stack.domain }}"
@@ -1188,6 +1319,8 @@ matomo:
   mediaPluginEnabled: false
   # Clients: track visitors without any cookie (_pk_*)
   disableCookies: false
+  # Clients: ask the visitor before setting the Matomo cookies (banner)
+  cookieConsent: true
   syncPhraseanet:
     enabled: false
     schedule: '30 5 * * *'

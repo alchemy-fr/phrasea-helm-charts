@@ -154,9 +154,10 @@ stack:
 
 `helm upgrade` again!
 
-## Similarity search and face recognition
+## Similarity search, face recognition and text extraction
 
-The Databox "Similarity" and "Face Recognition" integrations rely on two self-hosted services, disabled by default.
+The Databox "Similarity", "Face Recognition" and "Text extraction" integrations rely on three self-hosted services,
+disabled by default.
 
 ```yaml
 similarityEmbedder:
@@ -164,9 +165,13 @@ similarityEmbedder:
 
 faceRecognition:
   enabled: true
+
+# Official Apache Tika image (~1 GB, Tesseract OCR included)
+tika:
+  enabled: true
 ```
 
-The Databox API and worker then reach them through `similarityEmbedder.url` / `faceRecognition.url`.
+The Databox API and worker then reach them through `similarityEmbedder.url` / `faceRecognition.url` / `tika.url`.
 The similarity search (kNN on dense vectors) requires Elasticsearch >= 8.12.
 Backfill the existing assets with `bin/console app:similarity:index` and `bin/console app:face-recognition:index`
 from the interactive pod or a worker pod.
@@ -223,12 +228,25 @@ Until now, the `APP_SECRET` committed in each `*/api/.env` (shipped in the image
 
 ### Allowed file types and upload limits
 
-`databox.allowedFileTypes`, `uploader.allowedFileTypes` and the new `expose.allowedFileTypes` (`ALLOWED_FILE_TYPES`)
-keep their `type(.ext1,.ext2),…` format, but each entry is now a couple: an upload is accepted when one entry matches
-its MIME type **and** lists its extension, and the content of the file must match its declared type. A main type
-wildcard (`*/*`) fails every upload. The default lists are rewritten accordingly (`.indd` under `application/*`,
-`.txt`, `.md`, `.csv` under `text/*`, `.m4a` and `.mp2` under `audio/*`…): rewrite the lists of your values the same
-way. `expose.allowedFileTypes` must cover what Databox publishes: its types plus the output formats of the renditions.
+The allowed file types (`ALLOWED_FILE_TYPES`) keep their `type(.ext1,.ext2),…` format, but each entry is now a
+couple: an upload is accepted when one entry matches its MIME type **and** lists its extension, and the content of the
+file must match its declared type. A main type wildcard (`*/*`) fails every upload, and an extension listed under a type
+its files are not of (`.indd`, `.ai` or `.html` under `image/*` or `application/*`, `.mxf` or `.m4a` under `video/*`…)
+is refused, with a message naming it.
+
+Databox, Uploader and Expose now share `storage.allowedFileTypes`: `databox.allowedFileTypes`,
+`uploader.allowedFileTypes` and `expose.allowedFileTypes` are empty by default and only override it for one application.
+A value you set on them still applies, and keeps that application out of the new default: rewrite it the same way, or
+remove it. The default list is the former Expose one (the Databox types plus the output formats of the renditions:
+`.tiff`, `.apng`, `.ogv`, `.oga`), plus `.xml`, `.wma`, and `.htm`/`.html` under `text/*`; `.indd` and `.indt` move to
+`application/x-indesign`, and the misplaced `.html`/`.htm` (`application/*`), `.mxf` and `.m4a` (`video/*`) entries
+are dropped (`.mxf` stays under `application/*`, `.m4a` under `audio/*`). The types of Expose must cover what Databox
+publishes: its types plus the output formats of the renditions. `storage.allowedFileTypes: ""` with no override
+accepts every file.
+
+`storage.preferredFileTypes` (`PREFERRED_FILE_TYPES`, read by every API and worker) gives the usual type of the
+extensions for which the MIME database gives another type first, or none (a `.indd` sent without type is an
+`application/x-indesign` file). If you override it, start from its default.
 
 Other storage defaults:
 
@@ -240,6 +258,67 @@ Other storage defaults:
   (20 uploads in progress per user) answer `429` beyond.
 - `databox.api.config.cloudFront.ttl` and `expose.api.config.cloudFront.ttl` default to 3600 seconds (formerly 86400):
   a signed URL stays valid for its whole TTL, even once its user has lost access to the file.
+
+### Databox workers
+
+Databox has five new Messenger transports, so that long jobs no longer delay the fast messages: `heavy`, `heavy_low`,
+`bulk`, `bulk_heavy` and `bulk_heavy_low` (see `doc/tech/Databox/workers.md` in the Phrasea repository). The databox
+worker image consumes them all by default (`p1 p1,p2,bulk p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low task`:
+4 programs of one process each), within the same `databox.worker.resources`: each process has its own PHP memory
+limit, give the pod room for them.
+
+`<app>.worker.priorities` overrides `WORKER_PRIORITIES` (receivers separated by `,` in priority order, `:N` processes),
+and `<app>.worker.extraDeployments` adds worker Deployments (`<app>-worker-<name>`) with their own priorities, replicas
+and resources, e.g. to run the heavy jobs apart:
+
+```yaml
+databox:
+  worker:
+    priorities: "p1 p1,p2,bulk task"
+    extraDeployments:
+      - name: heavy
+        priorities: "p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low:2"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "2Gi"
+          limits:
+            cpu: "4000m"
+            memory: "8Gi"
+```
+
+Every transport must be consumed by at least one Deployment: the messages of a transport nobody consumes pile up in
+RabbitMQ and the assets are never processed.
+
+The workers wait at startup for RabbitMQ to accept their vhost (300 seconds at most) instead of failing in a loop on a
+fresh install.
+
+`databox.api.config.maxRenditionBuildTime` (3600 seconds) caps the `timeout` of the ffmpeg modules and of
+`document_to_pdf`: a rendition definition asking for more is refused. `databox.api.config.exportDownloadConcurrency`
+(8) sets the files an export downloads at once.
+
+### Private network calls
+
+The calls of the applications to a host resolving to a private address are refused, but for the URLs of the stack:
+
+- Databox integrations (Phraseanet, Expose, LLM providers of the AI describer…): only `databox.api.config.phraseanet.baseUrl`,
+  `expose.api.baseUrl` and the origins of `databox.api.config.integrationPrivateOrigins`;
+- Databox webhooks: only the origins of `databox.api.config.webhookPrivateOrigins`;
+- Uploader target notifications: only `databox.api.baseUrl` and the origins of
+  `uploader.api.config.targetPrivateOrigins`.
+
+List there, comma separated (`https://phraseanet.internal`), the in-cluster or private network services they must reach
+(an Ollama server, a Phraseanet on the private network…).
+
+### Clients
+
+- `<app>.client.allowIndexing` (and `dashboard.client.allowIndexing`) sets whether the search engines may index the
+  client (`robots.txt` and robots meta tag): only Expose by default. The link previews of the shares work either way.
+- `matomo.cookieConsent` (true by default) asks the visitor before setting the Matomo cookies.
+- `dashboard.links` shows the tiles of the Parade, Consent, Lend and Order clients and of the documentation (defaults
+  to `documentation.baseUrl` when `documentation.enabled`), each hidden while its URL is empty.
+- `<app>.api.phpFpm` sizes the PHP-FPM pool of the API pods (12 processes by default, for a 2Gi pod): keep
+  `maxChildren` x 132M + 256M of opcache under the memory limit of the pod.
 
 ### Soketi → Sockudo
 

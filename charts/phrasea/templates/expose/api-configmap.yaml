@@ -10,7 +10,8 @@ data:
   DEV_MODE: "0"
   EXPOSE_CLIENT_LOGO_URL: {{ .client.logoUrl | quote }}
   EXPOSE_CLIENT_LOGO_ALT: {{ .client.logoAlt | quote }}
-  ALLOWED_FILE_TYPES: {{ .allowedFileTypes | quote }}
+  ALLOWED_FILE_TYPES: {{ include "app.allowedFileTypes" (dict "app" . "glob" $) | quote }}
+  PREFERRED_FILE_TYPES: {{ $.Values.storage.preferredFileTypes | quote }}
   MAX_UPLOAD_FILE_SIZE: {{ .maxUploadFileSize | quote }}
   {{- with .api.config.phraseanet }}
   PHRASEANET_URL: {{ .baseUrl | default "" | quote }}

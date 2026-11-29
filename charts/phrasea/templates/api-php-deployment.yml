@@ -48,6 +48,20 @@ spec:
         env:
         {{- include "envRef.phpApp" $tplArgs | indent 8 }}
         {{- include "envRef.configuratorSecrets" $ | indent 8 }}
+        {{- with .api.phpFpm }}
+        - name: PHP_FPM_PM
+          value: {{ .pm | quote }}
+        - name: PHP_FPM_PM_MAX_CHILDREN
+          value: {{ .maxChildren | quote }}
+        - name: PHP_FPM_PM_START_SERVERS
+          value: {{ .startServers | quote }}
+        - name: PHP_FPM_PM_MIN_SPARE_SERVERS
+          value: {{ .minSpareServers | quote }}
+        - name: PHP_FPM_PM_MAX_SPARE_SERVERS
+          value: {{ .maxSpareServers | quote }}
+        - name: PHP_FPM_PM_MAX_REQUESTS
+          value: {{ .maxRequests | quote }}
+        {{- end }}
         {{- if .api.ingress }}
         {{- if .api.ingress.maxBodySize }}
         - name: UPLOAD_MAX_FILE_SIZE
