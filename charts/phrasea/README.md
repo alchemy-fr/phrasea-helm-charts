@@ -292,7 +292,7 @@ component allows its clients, designated by their `phrasea.alchemy.fr/role` (and
 | `<app>-api-nginx` :80                               | ingress controller; for Expose, its `php` pods (cache purge)                          |
 | `<app>-api-php` :9000                               | `nginx` of the same application                                                       |
 | clients, `dashboard` :3000, documentation :80       | ingress controller                                                                    |
-| `keycloak` :8080                                    | ingress controller, `php`, Databox `client` (ticketing), `networkPolicy.extraKeycloakClients` |
+| `keycloak` :8080                                    | ingress controller, `php`, Databox `client` (ticketing), parade and lend pods, `networkPolicy.extraKeycloakClients` |
 | `postgresql` :5432                                  | `php`, `keycloak`, `report-api`, `interactive-pod`                                    |
 | `rabbitmq` :5672                                    | `php`, `interactive-pod`, `indexer` (s3_amqp), `minio` (bucket notifications)         |
 | `rabbitmq` :15672 (management)                      | `php` (configurator)                                                                  |
@@ -305,7 +305,7 @@ component allows its clients, designated by their `phrasea.alchemy.fr/role` (and
 | `report-api` :80                                    | `php`                                                                                 |
 | `similarity-embedder`, `face-recognition` :8000, `tika` :9998 | Databox `php`                                                               |
 | `mailpit` :8025 (UI)                                | ingress controller                                                                    |
-| `mailpit` :1025 (SMTP)                              | `php`, `keycloak`                                                                     |
+| `mailpit` :1025 (SMTP)                              | `php`, `keycloak`, parade and lend pods                                               |
 
 Every other pod of the release (workers, schedulers, indexer, Jobs, interactive pod) accepts no connection. The
 applications reach each other, and MinIO (`S3_ENDPOINT`), through their public URLs: these requests come from the
@@ -327,9 +327,10 @@ providers, external S3) and the public URLs of the stack. The components provide
 (`postgresql.enabled: false`, external Elasticsearch, managed RabbitMQ, S3) get no policy.
 
 The NetworkPolicies add up: to let another client in (monitoring, backup, the asset HTTP server of the indexer…), add
-your own policy allowing it. The pods of the sub-charts (parade) are left out of the default deny, but parade reaches
-Keycloak through its internal URL (`parade.keycloakBootstrapJob.keycloakInternalUrl`): allow it with
-`networkPolicy.extraKeycloakClients`, a list of NetworkPolicyPeer:
+your own policy allowing it. The pods of the sub-charts (parade, lend) are left out of the default deny; when they are
+enabled, their pods (`app.kubernetes.io/name: phrasea-parade` / `phrasea-lend`) may reach Keycloak through its
+internal URL (`parade.keycloakBootstrapJob.keycloakInternalUrl`, `lend.keycloakConfigurator.keycloakInternalUrl`) and
+the Mailpit SMTP. Other Keycloak clients go in `networkPolicy.extraKeycloakClients`, a list of NetworkPolicyPeer:
 
 ```yaml
 networkPolicy:
@@ -337,7 +338,7 @@ networkPolicy:
     - podSelector:
         matchLabels:
           app.kubernetes.io/instance: phrasea   # the release name
-          app.kubernetes.io/component: keycloak-bootstrap
+          app.kubernetes.io/name: my-app
 ```
 
 ## [Optional] Install cert-manager
