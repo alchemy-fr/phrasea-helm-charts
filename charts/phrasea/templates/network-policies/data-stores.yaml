@@ -141,7 +141,7 @@ spec:
 
 {{- /* The Elasticsearch sub-chart runs whatever stack.running */}}
 {{- if and .Values.networkPolicy.enabled .Values.elasticsearch.enabled }}
-{{- $esLabels := dict "app" (include "phrasea.np.elasticsearchApp" $) "release" .Release.Name }}
+{{- $esLabels := dict "app" (include "phrasea.elasticsearch.uname" $) "release" .Release.Name }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

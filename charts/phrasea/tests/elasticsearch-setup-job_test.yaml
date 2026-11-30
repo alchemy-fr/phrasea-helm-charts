@@ -1,0 +1,44 @@
+suite: elasticsearch setup job
+templates:
+  - elasticsearch/elasticsearch-setup-job.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: reads the elastic password from the credentials Secret of the sub-chart
+    template: elasticsearch/elasticsearch-setup-job.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[2]
+          value:
+            name: ELASTIC_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: elasticsearch9-databox-master-credentials
+                key: password
+
+  - it: follows the nameOverride of the sub-chart
+    set:
+      elasticsearch.nameOverride: es
+    template: elasticsearch/elasticsearch-setup-job.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[2].valueFrom.secretKeyRef.name
+          value: es-master-credentials
+
+  - it: follows the fullnameOverride of the sub-chart
+    set:
+      elasticsearch.fullnameOverride: es-databox
+    template: elasticsearch/elasticsearch-setup-job.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[2].valueFrom.secretKeyRef.name
+          value: es-databox-credentials

@@ -45,7 +45,7 @@ spec:
         - name: ELASTIC_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.elasticsearch.clusterName }}-{{ .Values.elasticsearch.nodeGroup }}-credentials
+              name: {{ include "phrasea.elasticsearch.uname" . }}-credentials
               key: password
         - name: ELASTICSEARCH_INDEX_PREFIX
           value: {{ .Values.elasticsearch.indexPrefix | quote }}

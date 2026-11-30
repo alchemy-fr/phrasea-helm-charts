@@ -127,9 +127,10 @@ policyTypes:
 {{- end -}}
 
 {{/*
-"app" label of the Elasticsearch pods of the sub-chart (its elasticsearch.uname).
+elasticsearch.uname of the Elasticsearch sub-chart: the "app" label of its pods and the prefix of its
+resource names (<uname>-credentials...).
 */}}
-{{- define "phrasea.np.elasticsearchApp" -}}
+{{- define "phrasea.elasticsearch.uname" -}}
 {{- with .Values.elasticsearch -}}
 {{- if .fullnameOverride -}}
 {{- .fullnameOverride -}}
