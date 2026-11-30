@@ -240,11 +240,11 @@ AUTO_CONNECT_IDP: {{ $glob.Values.keycloak.autoConnectIdP | quote }}
 {{- end }}
 {{- $sentry := $glob.Values.sentry | default dict }}
 {{- $sentryFrontend := get $sentry "frontend" | default dict }}
-{{- $sentryFrontendEnabled := get $sentryFrontend "enabled" }}
+{{- $sentryFrontendEnabled := index $sentryFrontend "enabled" }}
 {{- if eq $sentryFrontendEnabled nil }}
 {{- $sentryFrontendEnabled = (get $sentry "enabled" | default false) }}
 {{- end }}
-{{- $sentryFrontendDsn := get $sentryFrontend "clientDsn" }}
+{{- $sentryFrontendDsn := index $sentryFrontend "clientDsn" }}
 {{- if eq $sentryFrontendDsn nil }}
 {{- $sentryFrontendDsn = (get $sentry "clientDsn") }}
 {{- end }}

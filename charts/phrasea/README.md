@@ -68,6 +68,9 @@ ingress:
         ...
 ```
 
+With `acme.enabled` (and no `externalSecretName`), the Ingresses use the wildcard certificate issued by cert-manager:
+`crt` and `key` are not needed.
+
 or configure TLS for each ingress:
 ```yaml
 uploader:

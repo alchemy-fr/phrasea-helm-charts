@@ -13,11 +13,11 @@ data:
 {{- end }}
 {{- $sentry := .Values.sentry | default dict }}
 {{- $sentryBackend := get $sentry "backend" | default dict }}
-{{- $sentryBackendEnabled := get $sentryBackend "enabled" }}
+{{- $sentryBackendEnabled := index $sentryBackend "enabled" }}
 {{- if eq $sentryBackendEnabled nil }}
 {{- $sentryBackendEnabled = (get $sentry "enabled" | default false) }}
 {{- end }}
-{{- $sentryBackendDsn := get $sentryBackend "dsn" }}
+{{- $sentryBackendDsn := index $sentryBackend "dsn" }}
 {{- if eq $sentryBackendDsn nil }}
 {{- $sentryBackendDsn = (get $sentry "dsn") }}
 {{- end }}
