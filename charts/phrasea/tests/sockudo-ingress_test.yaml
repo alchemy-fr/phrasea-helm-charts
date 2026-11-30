@@ -63,3 +63,57 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: gives the internal paths the TLS of the sockudo Ingress, so that HTTPS requests match them
+    set:
+      sockudo.ingress.tls:
+        - secretName: ws-tls
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - ws.local
+              secretName: ws-tls
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - ws.local
+              secretName: ws-tls
+        documentSelector:
+          path: metadata.name
+          value: sockudo
+
+  - it: gives the internal paths the wildcard certificate
+    set:
+      ingress.tls.wildcard.enabled: true
+      ingress.tls.wildcard.externalSecretName: wildcard-tls
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - ws.local
+              secretName: wildcard-tls
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
+
+  - it: merges the global annotations into the internal paths, the deny Middleware first
+    set:
+      ingress.annotations:
+        traefik.ingress.kubernetes.io/router.entrypoints: websecure
+        traefik.ingress.kubernetes.io/router.middlewares: phrasea-other@kubernetescrd
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.middlewares: phrasea-sockudo-internal-paths-deny@kubernetescrd
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
