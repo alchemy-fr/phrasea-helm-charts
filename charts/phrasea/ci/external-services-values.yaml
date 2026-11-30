@@ -1,0 +1,66 @@
+# Services provided outside of the chart, and secrets created beforehand.
+postgresql:
+  enabled: false
+  host: postgresql.example.com
+  externalSecretName: postgresql-credentials
+
+rabbitmq:
+  enabled: false
+  host: rabbitmq.example.com
+  ssl: true
+  externalSecretName: rabbitmq-credentials
+
+elasticsearch:
+  enabled: false
+  url: https://elasticsearch.example.com
+  externalSecretName: elasticsearch-credentials
+
+minio:
+  enabled: false
+
+mailer:
+  externalSecretName: mailer-credentials
+
+sockudo:
+  externalSecretName: sockudo-credentials
+
+databox:
+  appSecret:
+    externalSecretName: databox-app-secret
+  adminOAuthClient:
+    externalSecretName: databox-admin-oauth
+  api:
+    config:
+      s3Storage:
+        endpoint: https://s3.example.com
+        usePathStyleEndpoint: false
+        externalSecretKey: databox-s3
+
+expose:
+  appSecret:
+    externalSecretName: expose-app-secret
+  api:
+    config:
+      s3Storage:
+        endpoint: https://s3.example.com
+        usePathStyleEndpoint: false
+        externalSecretKey: expose-s3
+
+uploader:
+  appSecret:
+    externalSecretName: uploader-app-secret
+  api:
+    config:
+      s3Storage:
+        endpoint: https://s3.example.com
+        usePathStyleEndpoint: false
+        externalSecretKey: uploader-s3
+
+configurator:
+  s3:
+    endpoint: https://s3.example.com
+    usePathStyleEndpoint: false
+    externalSecretKey: configurator-s3
+
+globalConfig:
+  externalConfigmapName: global-config

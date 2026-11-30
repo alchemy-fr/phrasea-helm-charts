@@ -26,6 +26,28 @@ helm dependency build
 helm template --debug my-phrasea-release --values=.dummy.values.yaml .
 ```
 
+# Tests
+
+`bin/test-charts.sh` runs the tests of the CI (`.github/workflows/test.yml`), without a cluster:
+
+```bash
+bin/test-charts.sh
+```
+
+For each chart:
+
+1. **Dependencies**: copies the chart into `.charts-test/` and builds its dependencies. The private
+   `phrasea-parade` dependency is dropped when its ECR registry can not be reached.
+2. **Scenarios**: `helm lint`, `helm template`, then [kubeconform](https://github.com/yannh/kubeconform)
+   (Kubernetes and CRD schemas, strict) with `.dummy.values.yaml` alone, then with each
+   `ci/<scenario>-values.yaml` layered on it (all the optional features, ACME providers, external
+   services, applications disabled, stack stopped).
+3. **Unit tests**: the `tests/*_test.yaml` suites, with
+   [helm-unittest](https://github.com/helm-unittest/helm-unittest).
+
+Requirements: `helm`, and `docker` when `kubeconform` or the `helm unittest` plugin is not installed.
+`KUBE_VERSION` sets the Kubernetes version of the rendering and of the schemas (`1.34.0` by default).
+
 # Test a full deployment on minikube
 
 `bin/minikube-test-deploy.sh` deploys the chart on a local minikube cluster, then checks the

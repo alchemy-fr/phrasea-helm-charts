@@ -1,0 +1,65 @@
+suite: sockudo ingresses
+templates:
+  - sockudo/sockudo-ingress.yaml
+values:
+  - ../.dummy.values.yaml
+release:
+  name: phrasea
+  namespace: phrasea
+capabilities:
+  apiVersions:
+    - networking.k8s.io/v1/Ingress
+tests:
+  - it: denies the internal paths through a Traefik Middleware
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: Middleware
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths-deny
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-sockudo-internal-paths-deny@kubernetescrd
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /usage
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
+      - equal:
+          path: spec.rules[0].http.paths[1].path
+          value: /stats
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
+      - equal:
+          path: spec.rules[0].http.paths[2].path
+          value: /operator
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
+
+  - it: denies the internal paths through the denylist annotation of ingress-nginx
+    set:
+      ingress.className: nginx
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/denylist-source-range"]
+          value: "0.0.0.0/0,::/0"
+        documentSelector:
+          path: metadata.name
+          value: sockudo-internal-paths
+
+  - it: is not rendered when Sockudo is disabled
+    set:
+      sockudo.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

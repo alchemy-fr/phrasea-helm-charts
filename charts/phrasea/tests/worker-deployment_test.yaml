@@ -1,0 +1,126 @@
+suite: worker deployments
+templates:
+  - worker-deployment.yml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: deploys one worker per application
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: databox-worker
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: public.ecr.aws/b2s9z7l1/ps-databox-worker:configurator-fixes
+        documentIndex: 0
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: WORKER_PRIORITIES
+        documentIndex: 0
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.memory
+        documentIndex: 0
+
+  - it: deploys the extra workers with their own priorities
+    set:
+      databox.worker.replicas: 3
+      databox.worker.priorities: "p1,p2"
+      databox.worker.extraDeployments:
+        - name: heavy
+          priorities: "heavy:2"
+          replicas: 2
+          resources:
+            requests: {cpu: 1m, memory: 1Mi}
+            limits: {cpu: 2m, memory: 2Mi}
+        - name: bulk
+          priorities: bulk
+    asserts:
+      - hasDocuments:
+          count: 5
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORKER_PRIORITIES
+            value: "p1,p2"
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: databox-worker-heavy
+        documentIndex: 1
+      - equal:
+          path: spec.replicas
+          value: 2
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORKER_PRIORITIES
+            value: "heavy:2"
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 2Mi
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: databox-worker-bulk
+        documentIndex: 2
+      - equal:
+          path: spec.replicas
+          value: 3
+        documentIndex: 2
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 4Gi
+        documentIndex: 2
+
+  - it: requires the priorities of an extra worker
+    set:
+      databox.worker.extraDeployments:
+        - name: heavy
+    asserts:
+      - failedTemplate:
+          errorPattern: Missing priorities of databox.worker.extraDeployments heavy
+
+  - it: omits the resources when resourceQuota is disabled, unless the worker overrides it
+    set:
+      resourceQuota: false
+      expose.worker.resourceQuota: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].resources
+        documentIndex: 0
+      - exists:
+          path: spec.template.spec.containers[0].resources
+        documentIndex: 1
+
+  - it: references the pull secrets and the node selector
+    set:
+      image.pullSecret.enabled: true
+      ecrTokenRefresher.enabled: true
+      nodeSelector:
+        kubernetes.io/os: linux
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: registry-secret
+            - name: ecr-pull-secret
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            kubernetes.io/os: linux
+
+  - it: is not rendered when the stack is stopped
+    set:
+      stack.running: false
+    asserts:
+      - hasDocuments:
+          count: 0
