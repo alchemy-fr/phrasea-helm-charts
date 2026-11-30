@@ -29,6 +29,23 @@ Usage: {{ include "ps.resourceQuota" (dict "local" .resourceQuota "global" $.Val
 {{- end -}}
 
 {{/*
+Labels that select the pods of the chart by release, network role and application, added to
+the pod template labels only: a Deployment or StatefulSet selector is immutable, changing it
+would break the upgrade of an existing release.
+role: php, nginx, client, indexer, job, or the name of the component (keycloak, redis...).
+app: the application (databox, expose, uploader) the pod belongs to, if any.
+Usage: {{ include "phrasea.podLabels" (dict "ctx" $ "role" "php" "app" $appName) | nindent 8 }}
+*/}}
+{{- define "phrasea.podLabels" -}}
+app.kubernetes.io/instance: {{ .ctx.Release.Name | quote }}
+app.kubernetes.io/part-of: phrasea
+phrasea.alchemy.fr/role: {{ required "Missing role of phrasea.podLabels" .role | quote }}
+{{- with .app }}
+phrasea.alchemy.fr/app: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
+{{/*
 Pull secrets of the Phrasea pods: the static image.pullSecret and/or the
 private ECR Secret kept up to date by the ecrTokenRefresher CronJob.
 */}}

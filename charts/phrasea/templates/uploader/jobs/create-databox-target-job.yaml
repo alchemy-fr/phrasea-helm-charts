@@ -22,6 +22,11 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: uploader-create-target
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php") | nindent 8 }}
     spec:
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}

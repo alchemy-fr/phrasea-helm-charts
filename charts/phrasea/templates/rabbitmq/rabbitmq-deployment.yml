@@ -17,6 +17,7 @@ spec:
       labels:
         app: phrasea
         tier: rabbitmq
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "rabbitmq") | nindent 8 }}
     spec:
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}

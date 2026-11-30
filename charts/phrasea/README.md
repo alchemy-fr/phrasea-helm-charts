@@ -211,6 +211,36 @@ The similarity search (kNN on dense vectors) requires Elasticsearch >= 8.12.
 Backfill the existing assets with `bin/console app:similarity:index` and `bin/console app:face-recognition:index`
 from the interactive pod or a worker pod.
 
+## Pod labels
+
+Every pod of the chart (Deployments, StatefulSets, Jobs and CronJobs) carries labels to select it in
+NetworkPolicies, monitoring or tooling rules:
+
+| Label                        | Value                                                                    |
+|------------------------------|--------------------------------------------------------------------------|
+| `app.kubernetes.io/instance` | The release name: selects the pods of one release only                   |
+| `app.kubernetes.io/part-of`  | `phrasea`                                                                |
+| `phrasea.alchemy.fr/role`    | The network role of the pod (see below)                                  |
+| `phrasea.alchemy.fr/app`     | `databox`, `expose` or `uploader`, on the pods of an application         |
+| `tier`                       | The component (`databox-api-php`, `keycloak`, `configurator-setup`...)   |
+
+Roles:
+
+- `php`: the PHP pods of the applications and of the configurator, which reach PostgreSQL, RabbitMQ, Redis,
+  Keycloak...: `<app>-api-php`, `<app>-worker*`, `<app>-scheduler`, the `<app>-setup`, `<app>-migrate`,
+  `<app>-import-fixtures`, `configurator-setup`, `configurator-migrate` and `create-databox-uploader-target` Jobs,
+  the `matomo-phraseanet-sync` CronJob;
+- `nginx`: `<app>-api-nginx`;
+- `client`: `databox-client`, `expose-client`, `uploader-client`, `dashboard`, `phrasea-documentation`;
+- `indexer`: the Databox indexer instances;
+- `job`: `elasticsearch-setup`, `elasticsearch-cleanup`, `ecr-token-refresh-init` and the `ecr-token-refresher` CronJob;
+- otherwise the name of the component: `keycloak`, `postgresql`, `rabbitmq`, `redis`, `minio`, `sockudo`,
+  `report-api`, `mailpit`, `similarity-embedder`, `face-recognition`, `tika`, `interactive-pod`.
+
+The pods of the documentation keep their `app: phrasea-documentation` label (with `tier: documentation`), the other
+pods have `app: phrasea`. The Elasticsearch sub-chart keeps its own labels (`app: elasticsearch9-databox-master`,
+`release`, `chart`).
+
 ## Upgrade notes
 
 ### Chart 3.0

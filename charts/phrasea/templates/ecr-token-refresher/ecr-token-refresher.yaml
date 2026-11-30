@@ -65,6 +65,11 @@ metadata:
 spec:
   ttlSecondsAfterFinished: 120
   template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: ecr-token-refresher
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "job") | nindent 8 }}
     spec:
       serviceAccountName: ecr-token-refresher
       restartPolicy: OnFailure
@@ -135,6 +140,11 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            app: phrasea
+            tier: ecr-token-refresher
+            {{- include "phrasea.podLabels" (dict "ctx" $ "role" "job") | nindent 12 }}
         spec:
           serviceAccountName: ecr-token-refresher
           restartPolicy: OnFailure

@@ -20,6 +20,11 @@ metadata:
 spec:
   backoffLimit: 3
   template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: elasticsearch-setup
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "job") | nindent 8 }}
     spec:
       {{- if .Values.nodeSelector }}
       nodeSelector: {{ toYaml .Values.nodeSelector | nindent 8 }}

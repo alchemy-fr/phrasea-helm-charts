@@ -17,6 +17,7 @@ spec:
       labels:
         app: phrasea
         tier: interactive-pod
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "interactive-pod") | nindent 8 }}
     spec:
       {{- include "imagePullSecrets" . | indent 6 }}
       {{- if .Values.nodeSelector }}

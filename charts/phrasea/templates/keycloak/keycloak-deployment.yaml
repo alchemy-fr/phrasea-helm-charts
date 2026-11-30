@@ -15,6 +15,7 @@ spec:
       labels:
         app: phrasea
         tier: keycloak
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "keycloak") | nindent 8 }}
     spec:
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}

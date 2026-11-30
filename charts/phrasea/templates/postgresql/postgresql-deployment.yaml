@@ -17,6 +17,7 @@ spec:
       labels:
         app: phrasea
         tier: postgresql
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "postgresql") | nindent 8 }}
     spec:
       volumes:
       - name: data

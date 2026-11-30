@@ -17,6 +17,7 @@ spec:
       labels:
         app: phrasea
         tier: sockudo
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "sockudo") | nindent 8 }}
     spec:
       serviceAccountName: default
       terminationGracePeriodSeconds: 30

@@ -12,6 +12,8 @@ spec:
     metadata:
       labels:
         app: phrasea-documentation
+        tier: documentation
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "client") | nindent 8 }}
     spec:
       containers:
         - name: phrasea-documentation

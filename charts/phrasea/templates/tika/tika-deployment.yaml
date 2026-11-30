@@ -15,6 +15,7 @@ spec:
       labels:
         app: phrasea
         tier: tika
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "tika") | nindent 8 }}
     spec:
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}

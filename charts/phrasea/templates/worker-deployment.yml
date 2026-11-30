@@ -29,6 +29,7 @@ spec:
       labels:
         app: phrasea
         tier: {{ .name }}
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php" "app" $appName) | nindent 8 }}
     spec:
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}

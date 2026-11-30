@@ -29,6 +29,7 @@ spec:
           labels:
             app: phrasea
             tier: databox-indexer-{{ .name }}
+            {{- include "phrasea.podLabels" (dict "ctx" $ "role" "indexer") | nindent 12 }}
         spec:
           {{- if $.Values.nodeSelector }}
           nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 12 }}

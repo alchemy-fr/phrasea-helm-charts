@@ -13,6 +13,11 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            app: phrasea
+            tier: matomo-phraseanet-sync
+            {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php") | nindent 12 }}
         spec:
           {{- include "imagePullSecrets" $ | indent 10 }}
           {{- if $.Values.nodeSelector }}

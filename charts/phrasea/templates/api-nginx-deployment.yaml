@@ -17,6 +17,7 @@ spec:
       labels:
         app: phrasea
         tier: {{ $appName }}-api-nginx
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "nginx" "app" $appName) | nindent 8 }}
     spec:
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
