@@ -47,9 +47,9 @@ ingress:
 With Traefik, the `nginx.ingress.kubernetes.io/*` annotations of the default
 values are ignored: request body size and timeouts are set on the Traefik
 entrypoints (`transport.respondingTimeouts`). The Sockudo internal paths
-(`/usage`, `/stats`, `/operator`) are denied with a Traefik `Middleware`
-(`traefik.io/v1alpha1` CRDs required) instead of the ingress-nginx denylist
-annotation.
+(`/usage`, `/stats`, `/operator`) and the Expose API cache purge (`/purge`) are
+denied with a Traefik `Middleware` (`traefik.io/v1alpha1` CRDs required) instead
+of the ingress-nginx denylist annotation.
 
 ### TLS
 
