@@ -29,9 +29,11 @@ spec:
             configMapKeyRef:
               name: databox-api-config
               key: ELASTICSEARCH_INDEX_PREFIX
+        # Only rendered when databox is enabled, and useless with an Elasticsearch without authentication
         envFrom:
         - secretRef:
             name: {{ include "secretName.elasticsearch" . }}
+            optional: true
         command:
         - /bin/sh
         - -c
