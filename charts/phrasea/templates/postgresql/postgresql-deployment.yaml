@@ -19,6 +19,7 @@ spec:
         tier: postgresql
         {{- include "phrasea.podLabels" (dict "ctx" $ "role" "postgresql") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       volumes:
       - name: data
       {{- if .persistence.enabled }}

@@ -413,6 +413,10 @@ Other behaviour changes:
 - `matomo.disableCookies` now applies to every client, not only Databox.
 - `expose.api.subnet` is removed: the Expose API nginx no longer reads `PS_SUBNET` (`/purge` only refuses the requests
   relayed by a proxy).
+- The pods no longer mount a ServiceAccount token (`automountServiceAccountToken: false`, and
+  `elasticsearch.rbac.automountToken: false` for the subchart), except those of the `ecr-token-refresher`, whose Role
+  now only reads and patches the pull Secret named by `ecrTokenRefresher.secretName` (plus `create`, which Kubernetes
+  cannot restrict by name) instead of every Secret of the namespace.
 
 ### APP_SECRET
 

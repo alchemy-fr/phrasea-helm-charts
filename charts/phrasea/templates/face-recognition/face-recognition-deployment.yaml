@@ -17,6 +17,7 @@ spec:
         tier: face-recognition
         {{- include "phrasea.podLabels" (dict "ctx" $ "role" "face-recognition") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}

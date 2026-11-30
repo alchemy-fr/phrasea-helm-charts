@@ -29,6 +29,7 @@ spec:
         tier: databox-indexer-{{ .name }}
         {{- include "phrasea.podLabels" (dict "ctx" $ "role" "indexer") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
       {{- end }}

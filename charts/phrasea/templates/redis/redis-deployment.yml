@@ -16,6 +16,7 @@ spec:
         tier: redis
         {{- include "phrasea.podLabels" (dict "ctx" $ "role" "redis") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: redis
         image: {{ $.Values.redis.image }}

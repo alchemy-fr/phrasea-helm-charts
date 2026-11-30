@@ -1189,6 +1189,9 @@ elasticsearch:
   # The subchart test pod only supports HTTPS
   tests:
     enabled: false
+  # Elasticsearch does not call the Kubernetes API: no ServiceAccount token in its pods
+  rbac:
+    automountToken: false
   minimumMasterNodes: 1
   # Single replica mode: accept 'yellow' cluster status (shards cannot be replicated with only 1 node)
   # For multi-node cluster (replicas >= 3), comment this line to require 'green' status (default)

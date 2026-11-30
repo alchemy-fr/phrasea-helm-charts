@@ -21,7 +21,12 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "create", "patch"]
+    resourceNames: [{{ .Values.ecrTokenRefresher.secretName | quote }}]
+    verbs: ["get", "patch"]
+  # Kubernetes cannot restrict create by name: the jobs create the pull Secret when it does not exist yet
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

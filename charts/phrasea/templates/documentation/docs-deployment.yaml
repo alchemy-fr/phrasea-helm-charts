@@ -15,6 +15,7 @@ spec:
         tier: documentation
         {{- include "phrasea.podLabels" (dict "ctx" $ "role" "client") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: phrasea-documentation
           image: "{{ .Values.documentation.image.repository | default .Values.repository.baseUrl }}/ps-documentation:{{ .Values.documentation.image.tag | default .Values.repository.tag }}"
