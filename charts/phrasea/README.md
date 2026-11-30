@@ -92,6 +92,38 @@ uploader:
         host: client.uploader.com
 ```
 
+### Trusted proxies
+
+The PHP applications and Keycloak take the client IP, scheme and port from the `X-Forwarded-*` headers. Only the ingress
+controller should be allowed to set them: the client IP drives the rate limits of Expose, among others. By default, the
+PHP applications trust any immediate peer (`security.trustedProxies: "127.0.0.1,REMOTE_ADDR"`) and Keycloak any source
+(empty `keycloak.proxyTrustedAddresses`): any pod of the cluster reaching an `*-api-nginx` Service or Keycloak can forge
+these headers.
+
+The chart can not guess the addresses of the ingress controller pods. Find them, and the pod CIDR of each node:
+
+```bash
+kubectl get pods -n traefik -o wide   # or -n ingress-nginx, -n kube-system (k3s)...
+kubectl get nodes -o custom-columns=NAME:.metadata.name,POD_CIDR:.spec.podCIDR
+```
+
+Then set the narrowest CIDR covering them: the pod CIDR of the nodes running the ingress controller when it is pinned
+to dedicated nodes, the pod CIDR of the cluster otherwise (the node IPs when the controller uses `hostNetwork`). For
+instance:
+
+```yaml
+security:
+  trustedProxies: "10.244.0.0/16"
+keycloak:
+  proxyTrustedAddresses: "10.244.0.0/16"
+```
+
+Keycloak does not understand `REMOTE_ADDR`, hence its own value: set the same CIDR in both.
+
+The pod CIDR of the cluster still covers every pod. NetworkPolicies letting only the ingress controller (and the PHP
+pods) reach the `*-api-nginx` and Keycloak pods narrow down who can forge the headers, and with them the risk of the
+default value.
+
 ## [Optional] Install cert-manager
 
 We need to replicate tls secret across namespaces, so they can be used in all ingresses.

@@ -13,6 +13,17 @@ tests:
       - equal:
           path: data.VERIFY_SSL
           value: "false"
+      - equal:
+          path: data.TRUSTED_PROXIES
+          value: 127.0.0.1,REMOTE_ADDR
+
+  - it: trusts the configured proxies
+    set:
+      security.trustedProxies: 10.244.0.0/16
+    asserts:
+      - equal:
+          path: data.TRUSTED_PROXIES
+          value: 10.244.0.0/16
 
   - it: configures the backend Sentry
     set:
