@@ -81,6 +81,25 @@ tests:
           value: 4Gi
         documentIndex: 2
 
+  - it: completes the partial resources of an extra worker with the ones of the worker
+    set:
+      databox.worker.extraDeployments:
+        - name: heavy
+          priorities: heavy
+          resources:
+            limits: {memory: 8Gi}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {cpu: 2000m, memory: 8Gi}
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 4Gi
+        documentIndex: 0
+
   - it: requires the priorities of an extra worker
     set:
       databox.worker.extraDeployments:
