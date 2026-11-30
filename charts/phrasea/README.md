@@ -120,9 +120,9 @@ keycloak:
 
 Keycloak does not understand `REMOTE_ADDR`, hence its own value: set the same CIDR in both.
 
-The pod CIDR of the cluster still covers every pod. NetworkPolicies letting only the ingress controller (and the PHP
-pods) reach the `*-api-nginx` and Keycloak pods narrow down who can forge the headers, and with them the risk of the
-default value.
+The pod CIDR of the cluster still covers every pod. The NetworkPolicies of the chart (see below) let only the ingress
+controller (and the PHP pods) reach the `*-api-nginx` and Keycloak pods: they narrow down who can forge the headers, and
+with them the risk of the default value.
 
 ### Admin consoles
 
@@ -158,6 +158,104 @@ In production, also:
 - disable the MinIO console Ingress (`minio.console.ingress.enabled: false`) and reach the console through
   `kubectl port-forward svc/minio-console 9001` when needed;
 - change the default Mailpit login (`mailpit.auth`) when Mailpit is enabled.
+
+### NetworkPolicies
+
+Without NetworkPolicy, any pod of the namespace reaches any other one. The data stores do not authenticate their
+clients, or all of them with the same account: Elasticsearch over plain HTTP, Redis without password, a single
+PostgreSQL superuser and a single RabbitMQ admin. A compromised client pod (exposed to the Internet) would reach them,
+and the PHP-FPM port of the APIs (FastCGI: code execution).
+
+`networkPolicy.enabled` (disabled by default) renders NetworkPolicies on two axes:
+
+- ingress: every pod of the release only accepts its legitimate clients;
+- egress: the data stores, which need nothing else, only reach the DNS and their own dependencies.
+
+Requirements:
+
+- a CNI enforcing the NetworkPolicies (Calico, Cilium, the CNI of the managed clusters with their network policy
+  option enabled…). Without one, the policies are accepted and silently ignored. The kubelet probes are not filtered by
+  the usual CNIs (Calico, Cilium): check it for yours;
+- the selectors of the ingress controller pods, `networkPolicy.ingressController`, Traefik installed with its Helm chart
+  in the `traefik` namespace by default;
+- the selectors of the cluster DNS pods, `networkPolicy.dns` (CoreDNS of `kube-system`, `k8s-app: kube-dns`, by
+  default), when `networkPolicy.restrictDataStoresEgress` is set (the default).
+
+```yaml
+networkPolicy:
+  enabled: true
+  # ingress-nginx
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: ingress-nginx
+```
+
+With k3s, Traefik runs in `kube-system`: `kubernetes.io/metadata.name: kube-system`. Helm merges these maps with the
+defaults: to drop a label of a default selector, set it to `null`. An empty selector (`{}`) matches every namespace or
+pod, a missing `namespaceSelector` only the namespace of the release. Find the labels with
+`kubectl get pods -A -l app.kubernetes.io/name=traefik --show-labels` (or `ingress-nginx`, `k8s-app=kube-dns`). An ingress
+controller using `hostNetwork` can not be selected by labels: the requests then come from the node IPs.
+
+A `phrasea-default-deny-ingress` policy denies every incoming connection to the pods of the release
+(`app.kubernetes.io/instance` and `app.kubernetes.io/part-of: phrasea`, see "Pod labels"), then one policy per rendered
+component allows its clients, designated by their `phrasea.alchemy.fr/role` (and `phrasea.alchemy.fr/app`):
+
+| Destination (pod port)                              | Allowed clients                                                                       |
+|-----------------------------------------------------|---------------------------------------------------------------------------------------|
+| `<app>-api-nginx` :80                               | ingress controller; for Expose, its `php` pods (cache purge)                          |
+| `<app>-api-php` :9000                               | `nginx` of the same application                                                       |
+| clients, `dashboard` :3000, documentation :80       | ingress controller                                                                    |
+| `keycloak` :8080                                    | ingress controller, `php`, Databox `client` (ticketing), `networkPolicy.extraKeycloakClients` |
+| `postgresql` :5432                                  | `php`, `keycloak`, `report-api`, `interactive-pod`                                    |
+| `rabbitmq` :5672                                    | `php`, `interactive-pod`, `indexer` (s3_amqp), `minio` (bucket notifications)         |
+| `rabbitmq` :15672 (management)                      | `php` (configurator)                                                                  |
+| `redis` :6379                                       | `php`                                                                                 |
+| Elasticsearch :9200                                 | Databox `php`, `elasticsearch-setup` Job                                              |
+| Elasticsearch :9300                                 | the Elasticsearch nodes                                                               |
+| `minio` :9000 (S3)                                  | ingress controller, `php`, `indexer`                                                  |
+| `minio` :9001 (console)                             | ingress controller                                                                    |
+| `sockudo` :`sockudo.servicePort`                    | ingress controller; `php` when `sockudo.serverSide.internal`                          |
+| `report-api` :80                                    | `php`                                                                                 |
+| `similarity-embedder`, `face-recognition` :8000, `tika` :9998 | Databox `php`                                                               |
+| `mailpit` :8025 (UI)                                | ingress controller                                                                    |
+| `mailpit` :1025 (SMTP)                              | `php`, `keycloak`                                                                     |
+
+Every other pod of the release (workers, schedulers, indexer, Jobs, interactive pod) accepts no connection. The
+applications reach each other, and MinIO (`S3_ENDPOINT`), through their public URLs: these requests come from the
+ingress controller, already allowed. The hook Jobs (`<app>-migrate`, `configurator-migrate`…) run under the policies
+already installed, with the `php` role. The Elasticsearch sub-chart keeps its own `networkPolicy` disabled: the chart
+renders the `elasticsearch` policy, selecting the pods by `app: <clusterName>-<nodeGroup>` and `release`.
+
+With `networkPolicy.restrictDataStoresEgress` (the default), `postgresql`, `redis`, `rabbitmq`, `minio`,
+Elasticsearch, `sockudo`, `report-api`, `similarity-embedder`, `face-recognition`, `tika` and `mailpit` only reach the
+DNS, plus:
+
+- `minio`: `rabbitmq` :5672 (bucket notifications), or any destination on `rabbitmq.port` with an external RabbitMQ;
+- Elasticsearch: the other nodes on :9300;
+- `report-api`: `postgresql` :5432, or any destination on `postgresql.port` with an external PostgreSQL.
+
+Mailpit captures the mails without relaying them. The egress of the applications, Keycloak, the clients and the Jobs
+is not restricted: they call external services (Sentry, New Relic, Matomo, Phraseanet, JIRA, AWS ECR, SMTP, identity
+providers, external S3) and the public URLs of the stack. The components provided outside of the chart
+(`postgresql.enabled: false`, external Elasticsearch, managed RabbitMQ, S3) get no policy.
+
+The NetworkPolicies add up: to let another client in (monitoring, backup, the asset HTTP server of the indexer…), add
+your own policy allowing it. The pods of the sub-charts (parade) are left out of the default deny, but parade reaches
+Keycloak through its internal URL (`parade.keycloakBootstrapJob.keycloakInternalUrl`): allow it with
+`networkPolicy.extraKeycloakClients`, a list of NetworkPolicyPeer:
+
+```yaml
+networkPolicy:
+  extraKeycloakClients:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/instance: phrasea   # the release name
+          app.kubernetes.io/component: keycloak-bootstrap
+```
 
 ## [Optional] Install cert-manager
 

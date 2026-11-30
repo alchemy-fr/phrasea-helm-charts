@@ -112,6 +112,33 @@ security:
     # CloudFront URLs, external logo…)
     extraSources: ""
 
+# NetworkPolicies: each component of the release only accepts its legitimate clients, and the data stores only reach
+# the DNS and their own dependencies. Requires a CNI enforcing the NetworkPolicies (Calico, Cilium...) and the selectors
+# of the ingress controller and DNS pods of the cluster. See "NetworkPolicies" in the README.
+networkPolicy:
+  enabled: false
+  # Pods of the ingress controller (namespaceSelector and/or podSelector of a NetworkPolicyPeer), Traefik installed with
+  # its Helm chart in the "traefik" namespace by default. ingress-nginx: kubernetes.io/metadata.name: ingress-nginx and
+  # app.kubernetes.io/name: ingress-nginx.
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: traefik
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: traefik
+  # Restrict the egress of the data stores to DNS and their own dependencies
+  restrictDataStoresEgress: true
+  # Pods of the cluster DNS (namespaceSelector and/or podSelector of a NetworkPolicyPeer)
+  dns:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+    podSelector:
+      matchLabels:
+        k8s-app: kube-dns
+  # Extra clients allowed to reach Keycloak (e.g. the parade bootstrap job): list of NetworkPolicyPeer
+  extraKeycloakClients: []
 
 image:
   pullSecret:
@@ -1136,6 +1163,8 @@ elasticsearch:
   # Also names the StatefulSet and its PVC: Elasticsearch 9 cannot start on the data of the former 7.x cluster
   # (elasticsearch-databox), so the 9.x one starts on a new volume.
   clusterName: elasticsearch9-databox
+  # The pods, StatefulSet and Service of the subchart are named <clusterName>-<nodeGroup>
+  nodeGroup: master
   # Security enabled without TLS (plain HTTP inside the cluster), as in the docker compose stack. Without transport TLS,
   # Elasticsearch only starts with the single-node discovery: keep a single replica.
   protocol: http

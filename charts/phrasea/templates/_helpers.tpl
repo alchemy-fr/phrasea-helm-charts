@@ -46,6 +46,100 @@ phrasea.alchemy.fr/app: {{ . | quote }}
 {{- end -}}
 
 {{/*
+NetworkPolicyPeer list (one peer) built from the namespaceSelector and/or podSelector of a value: both
+in the same peer, so a pod must match both. An empty selector ({}) is kept: it matches every namespace
+or pod, whereas a missing namespaceSelector restricts the peer to the namespace of the release.
+Usage: {{ include "phrasea.np.selectorPeer" (dict "selectors" $.Values.networkPolicy.dns "name" "networkPolicy.dns") }}
+*/}}
+{{- define "phrasea.np.selectorPeer" -}}
+{{- $peer := dict -}}
+{{- range $key := list "namespaceSelector" "podSelector" -}}
+{{- $selector := index ($.selectors | default dict) $key -}}
+{{- if not (kindIs "invalid" $selector) -}}
+{{- $_ := set $peer $key $selector -}}
+{{- end -}}
+{{- end -}}
+{{- if not $peer -}}
+{{- fail (printf "%s needs a namespaceSelector and/or a podSelector" .name) -}}
+{{- end -}}
+{{- list $peer | toYaml -}}
+{{- end -}}
+
+{{/*
+NetworkPolicyPeer list of the ingress controller pods (networkPolicy.ingressController).
+*/}}
+{{- define "phrasea.np.ingressControllerPeer" -}}
+{{- include "phrasea.np.selectorPeer" (dict "selectors" .Values.networkPolicy.ingressController "name" "networkPolicy.ingressController") -}}
+{{- end -}}
+
+{{/*
+NetworkPolicyPeer list of the pods of the release with a role (phrasea.podLabels), optionally of one
+application and/or one tier.
+Usage: {{ include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databox") | nindent 4 }}
+*/}}
+{{- define "phrasea.np.rolePeer" -}}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .ctx.Release.Name | quote }}
+      phrasea.alchemy.fr/role: {{ required "Missing role of phrasea.np.rolePeer" .role | quote }}
+      {{- with .app }}
+      phrasea.alchemy.fr/app: {{ . | quote }}
+      {{- end }}
+      {{- with .tier }}
+      tier: {{ . | quote }}
+      {{- end }}
+{{- end -}}
+
+{{/*
+spec.podSelector of a NetworkPolicy: the pods of one tier of the release.
+Usage: {{ include "phrasea.np.podSelector" (dict "ctx" $ "tier" "keycloak") | nindent 2 }}
+*/}}
+{{- define "phrasea.np.podSelector" -}}
+podSelector:
+  matchLabels:
+    app.kubernetes.io/instance: {{ .ctx.Release.Name | quote }}
+    tier: {{ .tier | quote }}
+{{- end -}}
+
+{{/*
+Egress rule to the cluster DNS (networkPolicy.dns), UDP and TCP.
+*/}}
+{{- define "phrasea.np.dnsEgress" -}}
+- to:
+    {{- include "phrasea.np.selectorPeer" (dict "selectors" .Values.networkPolicy.dns "name" "networkPolicy.dns") | nindent 4 }}
+  ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+{{- end -}}
+
+{{/*
+spec.policyTypes of the NetworkPolicy of a data store: its ingress, and its egress too when
+networkPolicy.restrictDataStoresEgress is set (its egress rules then follow).
+*/}}
+{{- define "phrasea.np.dataStorePolicyTypes" -}}
+policyTypes:
+  - Ingress
+  {{- if .Values.networkPolicy.restrictDataStoresEgress }}
+  - Egress
+  {{- end }}
+{{- end -}}
+
+{{/*
+"app" label of the Elasticsearch pods of the sub-chart (its elasticsearch.uname).
+*/}}
+{{- define "phrasea.np.elasticsearchApp" -}}
+{{- with .Values.elasticsearch -}}
+{{- if .fullnameOverride -}}
+{{- .fullnameOverride -}}
+{{- else -}}
+{{- printf "%s-%s" (.nameOverride | default .clusterName) .nodeGroup -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Pull secrets of the Phrasea pods: the static image.pullSecret and/or the
 private ECR Secret kept up to date by the ecrTokenRefresher CronJob.
 */}}

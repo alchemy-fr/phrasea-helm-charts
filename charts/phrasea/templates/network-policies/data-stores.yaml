@@ -1,0 +1,181 @@
+{{- $restrictEgress := .Values.networkPolicy.restrictDataStoresEgress }}
+{{- if and .Values.networkPolicy.enabled .Values.stack.running }}
+{{- $indexer := and .Values.databox.enabled .Values.databox.indexer.enabled }}
+
+{{- if .Values.postgresql.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgresql
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" "postgresql") | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+        {{- if .Values.keycloak.enabled }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "keycloak") | nindent 8 }}
+        {{- end }}
+        {{- if .Values.report.enabled }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "report-api") | nindent 8 }}
+        {{- end }}
+        {{- if .Values.interactivePod.enabled }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "interactive-pod") | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 5432
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+{{- if .Values.rabbitmq.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rabbitmq
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" "rabbitmq") | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+        {{- if .Values.interactivePod.enabled }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "interactive-pod") | nindent 8 }}
+        {{- end }}
+        {{- if $indexer }}
+        # s3_amqp locations
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "indexer") | nindent 8 }}
+        {{- end }}
+        {{- if .Values.minio.enabled }}
+        # Bucket notifications
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "minio") | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 5672
+    # Management API (RABBITMQ_CONSOLE_URL of the configurator)
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 15672
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+{{- if .Values.redis.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" "redis") | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 6379
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+{{- if .Values.minio.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" "minio") | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    # S3 API: the public URL (presigned URLs, and the applications through S3_ENDPOINT), the
+    # configurator (S3_INTERNAL_URL) and the indexer
+    - from:
+        {{- include "phrasea.np.ingressControllerPeer" $ | nindent 8 }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+        {{- if $indexer }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "indexer") | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 9000
+    {{- if .Values.minio.console.enabled }}
+    - from:
+        {{- include "phrasea.np.ingressControllerPeer" $ | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 9001
+    {{- end }}
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+    # Bucket notifications (AMQP)
+    {{- if .Values.rabbitmq.enabled }}
+    - to:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "rabbitmq") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 5672
+    {{- else }}
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.rabbitmq.port }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- end }}
+
+{{- /* The Elasticsearch sub-chart runs whatever stack.running */}}
+{{- if and .Values.networkPolicy.enabled .Values.elasticsearch.enabled }}
+{{- $esLabels := dict "app" (include "phrasea.np.elasticsearchApp" $) "release" .Release.Name }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: elasticsearch
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $esLabels | nindent 6 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databox") | nindent 8 }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "job" "tier" "elasticsearch-setup") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 9200
+    # Transport between the nodes
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $esLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 9300
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $esLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 9300
+  {{- end }}
+{{- end }}
