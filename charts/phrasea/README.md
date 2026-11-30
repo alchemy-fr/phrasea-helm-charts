@@ -132,6 +132,9 @@ lend:
 
 Its Keycloak configurator runs after the Phrasea one and uses the `keycloak`
 Secret; the images are pulled with `ecr-pull-secret`.
+Like Parade, its Ingresses take `lend.ingress.ipAllowlist` and
+`lend.ingress.middlewares`, to be kept in line with `ingress.ipAllowlist` and
+`ingress.middlewares`. Its dashboard tile shows when `dashboard.links.lend` is set.
 
 ### TLS
 

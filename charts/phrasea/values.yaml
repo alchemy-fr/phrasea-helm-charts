@@ -1462,6 +1462,10 @@ lend:
   ingress:
     enabled: true
     className: traefik
+    # Same as ingress.ipAllowlist (Traefik ipAllowList Middleware or ingress-nginx annotation)
+    ipAllowlist: []
+    # Traefik only, same as ingress.middlewares
+    middlewares: []
   nodeSelector: {}
   postgresql:
     enabled: false
