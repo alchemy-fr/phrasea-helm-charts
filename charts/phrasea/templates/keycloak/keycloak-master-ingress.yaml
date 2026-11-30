@@ -1,0 +1,55 @@
+{{- $ranges := include "security.adminAllowedSourceRanges" $ | fromJsonArray }}
+{{- if and $.Values.stack.running .Values.keycloak.enabled .Values.keycloak.ingress.enabled $ranges }}
+{{- with .Values.keycloak }}
+{{- $host := tpl (.hostname | required "Missing keycloak.hostname") $ }}
+{{- $tls := list }}
+{{- if .ingress.tls }}
+{{- range $value := .ingress.tls }}
+  {{- if not (hasKey $value "hosts") }}
+    {{- $_ := set $value "hosts" (list $host) }}
+  {{- end -}}
+{{- end }}
+{{- $tls = .ingress.tls }}
+{{- else if $.Values.ingress.tls.wildcard.enabled }}
+{{- $tls = list (dict "hosts" (list $host) "secretName" (include "secretRef.ingress.tls.wildcard" $)) }}
+{{- end }}
+# The master realm (super admin console and its login), restricted to
+# security.adminAllowedSourceRanges. Its paths are longer than the "/" of keycloak-ingress, so
+# they take precedence: ingress-nginx merges both Ingresses into the same server, Traefik ranks
+# its routers by rule length. Same TLS as keycloak-ingress: Traefik never matches an HTTPS
+# request against a router without TLS, which would then reach these paths through the
+# keycloak-ingress router.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: keycloak-master
+{{- with include "ingress.adminAnnotations" (dict "_" $ "annotations" .ingress.annotations) }}
+  {{- . | nindent 2 }}
+{{- end }}
+{{- with .ingress.extraLabels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+{{- end }}
+spec:
+{{- with include "ingress.className" $ }}
+  {{- . | nindent 2 }}
+{{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+        {{- range list "/admin/master" "/realms/master" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 80
+        {{- end }}
+{{- with $tls }}
+  tls:
+{{ toYaml . | indent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}

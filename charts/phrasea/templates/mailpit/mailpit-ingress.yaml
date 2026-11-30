@@ -6,7 +6,7 @@ apiVersion: {{ template "ingress.apiVersion" $ }}
 kind: Ingress
 metadata:
   name: mailpit-ingress
-{{- with include "ingress.annotations" (dict "_" $ "annotations" .ingress.annotations) }}
+{{- with include "ingress.adminAnnotations" (dict "_" $ "annotations" .ingress.annotations) }}
   {{- . | nindent 2 }}
 {{- end }}
 {{- if .ingress.extraLabels }}

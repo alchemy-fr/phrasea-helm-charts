@@ -124,6 +124,41 @@ The pod CIDR of the cluster still covers every pod. NetworkPolicies letting only
 pods) reach the `*-api-nginx` and Keycloak pods narrow down who can forge the headers, and with them the risk of the
 default value.
 
+### Admin consoles
+
+By default, the admin consoles are published to anyone, protected only by their own login:
+
+- the MinIO console (`minio-console.<domain>`), whose root login is also the default S3 key of every application;
+- the master realm of Keycloak (`/admin/master/…` and `/realms/master/…` of `keycloak.<domain>`), the super admin;
+- Mailpit (`mailpit.<domain>`, disabled by default).
+
+`security.adminAllowedSourceRanges` restricts them to some CIDRs (VPN, office…), at the Ingress:
+
+```yaml
+security:
+  adminAllowedSourceRanges: "203.0.113.0/24,198.51.100.10/32"
+```
+
+- With Traefik, the `admin-allowed-source-ranges` Middleware (`ipAllowList`) comes first in the router middlewares
+  of these Ingresses (`traefik.ingress.kubernetes.io/router.middlewares`, their own ones or else the global ones).
+- With ingress-nginx, these Ingresses get the `nginx.ingress.kubernetes.io/allowlist-source-range` annotation, unless
+  their own annotations (`minio.console.ingress.annotations`, `mailpit.ingress.annotations`,
+  `keycloak.ingress.annotations`) already set it, or its `whitelist-source-range` alias: their value then applies.
+- The master realm gets its own Ingress, `keycloak-master`, with the paths `/admin/master` and `/realms/master` (and
+  the annotations and TLS of the Keycloak Ingress). The realm of the stack (`/realms/phrasea`, `/admin/phrasea/console`)
+  stays reachable by everyone. The applications and the configurator reach Keycloak and MinIO through their internal
+  Services, not through the Ingress.
+
+Other clients get a 403. The ingress controller must see the IP of the clients: with a cloud LoadBalancer, set
+`externalTrafficPolicy: Local` on its Service (or enable the PROXY protocol), otherwise every request comes from a node
+IP.
+
+In production, also:
+
+- disable the MinIO console Ingress (`minio.console.ingress.enabled: false`) and reach the console through
+  `kubectl port-forward svc/minio-console 9001` when needed;
+- change the default Mailpit login (`mailpit.auth`) when Mailpit is enabled.
+
 ## [Optional] Install cert-manager
 
 We need to replicate tls secret across namespaces, so they can be used in all ingresses.

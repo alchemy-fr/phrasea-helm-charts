@@ -318,6 +318,48 @@ annotations:
 {{- end -}}
 
 {{/*
+security.adminAllowedSourceRanges as a list of CIDRs, empty when unset.
+Usage: include "security.adminAllowedSourceRanges" $ | fromJsonArray
+*/}}
+{{- define "security.adminAllowedSourceRanges" -}}
+{{- $ranges := list -}}
+{{- range splitList "," (.Values.security.adminAllowedSourceRanges | default "") -}}
+{{- with trim . -}}
+{{- $ranges = append $ranges . -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $ranges -}}
+{{- end -}}
+
+{{/*
+Annotations of an Ingress of an admin console (MinIO console, Mailpit, Keycloak master realm),
+as "ingress.annotations", restricted to security.adminAllowedSourceRanges when set:
+- with Traefik, the admin-allowed-source-ranges Middleware comes first in the router middlewares
+  of the Ingress (own ones, else global ones);
+- otherwise, the ingress-nginx allowlist annotation, unless the Ingress own annotations already
+  have an allowlist (allowlist-source-range or its whitelist-source-range alias).
+Usage: include "ingress.adminAnnotations" (dict "_" $ "annotations" .ingress.annotations)
+*/}}
+{{- define "ingress.adminAnnotations" -}}
+{{- $root := ._ -}}
+{{- $annotations := deepCopy (.annotations | default dict) -}}
+{{- $ranges := include "security.adminAllowedSourceRanges" $root | fromJsonArray -}}
+{{- if $ranges -}}
+{{- if eq ($root.Values.ingress.className | default "") "traefik" -}}
+  {{- $key := "traefik.ingress.kubernetes.io/router.middlewares" -}}
+  {{- $chain := list (printf "%s-admin-allowed-source-ranges@kubernetescrd" $root.Release.Namespace) -}}
+  {{- with get $annotations $key | default (get ($root.Values.ingress.annotations | default dict) $key) -}}
+  {{- $chain = append $chain . -}}
+  {{- end -}}
+  {{- $_ := set $annotations $key (join "," $chain) -}}
+{{- else if not (or (hasKey $annotations "nginx.ingress.kubernetes.io/allowlist-source-range") (hasKey $annotations "nginx.ingress.kubernetes.io/whitelist-source-range")) -}}
+  {{- $_ := set $annotations "nginx.ingress.kubernetes.io/allowlist-source-range" (join "," $ranges) -}}
+{{- end -}}
+{{- end -}}
+{{- include "ingress.annotations" (dict "_" $root "annotations" $annotations) -}}
+{{- end -}}
+
+{{/*
 spec.ingressClassName of an Ingress, omitted when ingress.className is empty
 (the cluster default IngressClass then applies).
 */}}

@@ -99,6 +99,10 @@ security:
   # ingress controller pods. REMOTE_ADDR trusts any immediate peer, so the default trusts any pod of the cluster.
   # See "Trusted proxies" in the README.
   trustedProxies: "127.0.0.1,REMOTE_ADDR"
+  # CIDRs (comma separated, e.g. the VPN or office ranges) allowed to reach the admin consoles through their Ingress:
+  # MinIO console, Mailpit and the master realm of Keycloak (/admin/master, /realms/master). Empty: no restriction.
+  # See "Admin consoles" in the README.
+  adminAllowedSourceRanges: ""
   # Content Security Policy of the clients (scripts restricted to the nonce of each response)
   csp:
     # Only reported (Content-Security-Policy-Report-Only), not enforced: violations show in the browser console, and in
