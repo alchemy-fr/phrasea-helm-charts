@@ -1,0 +1,108 @@
+suite: ingresses
+templates:
+  - databox/client-ingress.yml
+values:
+  - ../.dummy.values.yaml
+release:
+  name: phrasea
+  namespace: phrasea
+capabilities:
+  apiVersions:
+    - networking.k8s.io/v1/Ingress
+tests:
+  - it: routes the host of the client to its service, with the default IngressClass
+    asserts:
+      - isKind:
+          of: Ingress
+      - isAPIVersion:
+          of: networking.k8s.io/v1
+      - equal:
+          path: spec.ingressClassName
+          value: traefik
+      - equal:
+          path: spec.rules[0].host
+          value: databox.local
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: databox-client
+            port:
+              number: 80
+      - notExists:
+          path: spec.tls
+
+  - it: leaves the IngressClass to the cluster default when ingress.className is empty
+    set:
+      ingress.className: ""
+    asserts:
+      - notExists:
+          path: spec.ingressClassName
+
+  - it: merges the global annotations, the Ingress own ones taking precedence
+    set:
+      ingress.annotations:
+        example.com/global: global
+        example.com/shared: global
+      databox.client.ingress.annotations:
+        example.com/shared: own
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            example.com/global: global
+            example.com/shared: own
+
+  - it: is not rendered when its ingress is disabled
+    set:
+      databox.client.ingress.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is not rendered when the stack is stopped
+    set:
+      stack.running: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses the gateway-tls Secret for the wildcard certificate by default
+    set:
+      ingress.tls.wildcard.enabled: true
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - databox.local
+              secretName: gateway-tls
+
+  - it: uses the external Secret of the wildcard certificate
+    set:
+      ingress.tls.wildcard.enabled: true
+      ingress.tls.wildcard.externalSecretName: my-wildcard
+    asserts:
+      - equal:
+          path: spec.tls[0].secretName
+          value: my-wildcard
+
+  - it: uses the Secret of the ACME certificate
+    set:
+      ingress.tls.wildcard.enabled: true
+      acme.enabled: true
+    asserts:
+      - equal:
+          path: spec.tls[0].secretName
+          value: phrasea-wildcard-tls
+
+  - it: completes the hosts of its own TLS entries with its hostname
+    set:
+      databox.client.ingress.tls:
+        - secretName: databox-tls
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - databox.local
+              secretName: databox-tls

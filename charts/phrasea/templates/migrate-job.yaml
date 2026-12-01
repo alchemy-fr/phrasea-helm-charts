@@ -12,7 +12,13 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: {{ $appName }}-migrate
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php" "app" $appName) | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
@@ -34,6 +40,10 @@ spec:
         {{- if .adminOAuthClient }}
         - secretRef:
             name: {{ .adminOAuthClient.externalSecretName | default (printf "%s-admin-oauth-client-secret" $appName) }}
+        {{- end }}
+        {{- if eq $appName "databox" }}
+        - secretRef:
+            name: {{ include "secretName.elasticsearch" $ }}
         {{- end }}
         - configMapRef:
             name: {{ $appName }}-api-config

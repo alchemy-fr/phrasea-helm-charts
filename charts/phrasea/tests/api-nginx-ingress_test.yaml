@@ -1,0 +1,133 @@
+suite: api ingresses
+templates:
+  - api-nginx-ingress.yml
+values:
+  - ../.dummy.values.yaml
+release:
+  name: phrasea
+  namespace: phrasea
+capabilities:
+  apiVersions:
+    - networking.k8s.io/v1/Ingress
+tests:
+  - it: denies the Expose /purge path through a Traefik Middleware
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: Middleware
+        documentSelector:
+          path: metadata.name
+          value: expose-api-internal-paths-deny
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-expose-api-internal-paths-deny@kubernetescrd
+        documentSelector:
+          path: metadata.name
+          value: expose-api-internal-paths
+      - equal:
+          path: spec.rules[0]
+          value:
+            host: api-expose.local
+            http:
+              paths:
+                - path: /purge
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: expose-api-nginx
+                      port:
+                        number: 80
+        documentSelector:
+          path: metadata.name
+          value: expose-api-internal-paths
+
+  - it: denies the Expose /purge path through the denylist annotation of ingress-nginx
+    set:
+      ingress.className: nginx
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/denylist-source-range"]
+          value: "0.0.0.0/0,::/0"
+        documentSelector:
+          path: metadata.name
+          value: expose-api-internal-paths
+
+  - it: is not rendered for Expose when Expose is disabled
+    set:
+      expose.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: is not rendered for Expose when the Expose API Ingress is disabled
+    set:
+      expose.api.ingress.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: gives /purge the TLS of the Expose API Ingress, so that HTTPS requests match it
+    set:
+      expose.api.ingress.tls:
+        - secretName: api-expose-tls
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - api-expose.local
+              secretName: api-expose-tls
+        documentSelector:
+          path: metadata.name
+          value: expose-api-internal-paths
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - api-expose.local
+              secretName: api-expose-tls
+        documentSelector:
+          path: metadata.name
+          value: expose-api-ingress
+
+  - it: gives /purge the wildcard certificate
+    set:
+      ingress.tls.wildcard.enabled: true
+      ingress.tls.wildcard.externalSecretName: wildcard-tls
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - api-expose.local
+              secretName: wildcard-tls
+        documentSelector:
+          path: metadata.name
+          value: expose-api-internal-paths
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - api-expose.local
+              secretName: wildcard-tls
+        documentSelector:
+          path: metadata.name
+          value: expose-api-ingress
+
+  - it: merges the global annotations into /purge, the deny Middleware first
+    set:
+      ingress.annotations:
+        traefik.ingress.kubernetes.io/router.entrypoints: websecure
+        traefik.ingress.kubernetes.io/router.middlewares: phrasea-other@kubernetescrd
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.middlewares: phrasea-expose-api-internal-paths-deny@kubernetescrd
+        documentSelector:
+          path: metadata.name
+          value: expose-api-internal-paths

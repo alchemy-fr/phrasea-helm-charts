@@ -1,0 +1,16 @@
+{{- if .Values.networkPolicy.enabled }}
+# Denies every incoming connection to the pods of the release, the other NetworkPolicies of the chart
+# then allowing each component its own clients. part-of keeps out the pods of the sub-charts (parade),
+# which share the instance label but are not covered by the policies of this chart.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: phrasea-default-deny-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+      app.kubernetes.io/part-of: phrasea
+  policyTypes:
+    - Ingress
+{{- end }}

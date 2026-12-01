@@ -1,0 +1,121 @@
+{{- if and .Values.networkPolicy.enabled .Values.stack.running }}
+{{- $restrictEgress := .Values.networkPolicy.restrictDataStoresEgress }}
+
+{{- if .Values.report.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: report-api
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" "report-api") | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    # REPORT_API_URL
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 80
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+    {{- if .Values.postgresql.enabled }}
+    - to:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "postgresql") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    {{- else }}
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.postgresql.port }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- if .Values.sockudo.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sockudo
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" "sockudo") | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    - from:
+        {{- include "phrasea.np.ingressControllerPeer" $ | nindent 8 }}
+        {{- if .Values.sockudo.serverSide.internal }}
+        # Events published by the APIs (sockudo.serverSide)
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.sockudo.servicePort }}
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+  {{- end }}
+{{- end }}
+
+{{- /* Services of the Databox integrations, reached by the Databox API and workers */}}
+{{- $databoxServices := list
+  (dict "tier" "similarity-embedder" "enabled" .Values.similarityEmbedder.enabled "port" 8000)
+  (dict "tier" "face-recognition" "enabled" .Values.faceRecognition.enabled "port" 8000)
+  (dict "tier" "tika" "enabled" .Values.tika.enabled "port" 9998)
+}}
+{{- range $databoxServices }}
+{{- if .enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .tier }}
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" .tier) | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databox") | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ .port }}
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{- if .Values.mailpit.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mailpit
+spec:
+  {{- include "phrasea.np.podSelector" (dict "ctx" $ "tier" "mailpit") | nindent 2 }}
+  {{- include "phrasea.np.dataStorePolicyTypes" $ | nindent 2 }}
+  ingress:
+    # Web UI
+    - from:
+        {{- include "phrasea.np.ingressControllerPeer" $ | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 8025
+    # SMTP
+    - from:
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php") | nindent 8 }}
+        {{- if .Values.keycloak.enabled }}
+        {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "keycloak") | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 1025
+  {{- if $restrictEgress }}
+  egress:
+    {{- include "phrasea.np.dnsEgress" $ | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

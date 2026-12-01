@@ -22,7 +22,9 @@ spec:
       labels:
         app: phrasea
         tier: {{ $appName }}-scheduler
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php" "app" $appName) | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
@@ -44,6 +46,8 @@ spec:
         env:
         - name: WORKER_PRIORITIES
           value: scheduler_main
+        - name: SCHEDULER_OFFSET
+          value: {{ $.Values.stack.schedulerOffset | quote }}
         {{- include "envRef.phpApp" $tplArgs | indent 8 }}
         {{- include "envRef.configuratorSecrets" $ | indent 8 }}
         envFrom:

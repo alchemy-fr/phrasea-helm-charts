@@ -14,7 +14,13 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: {{ $appName }}-import-fixtures
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php" "app" $appName) | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
@@ -45,6 +51,8 @@ spec:
         {{- if eq $appName "databox" }}
         - secretRef:
             name: {{ $appName }}-secrets
+        - secretRef:
+            name: {{ include "secretName.elasticsearch" $ }}
         {{- end }}
         - configMapRef:
             name: {{ $appName }}-api-config

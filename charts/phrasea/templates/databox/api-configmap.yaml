@@ -6,6 +6,11 @@ metadata:
   name: databox-api-config
 data:
   S3_REQUEST_SIGNATURE_TTL: {{ .requestSignatureTtl | quote }}
+  AUDIT_LOG_RETENTION_DAYS: {{ .auditLogRetentionDays | quote }}
+  DATABOX_MAX_RENDITION_BUILD_TIME: {{ .maxRenditionBuildTime | quote }}
+  EXPORT_DOWNLOAD_CONCURRENCY: {{ .exportDownloadConcurrency | quote }}
+  INTEGRATION_PRIVATE_ORIGINS: {{ .integrationPrivateOrigins | quote }}
+  WEBHOOK_PRIVATE_ORIGINS: {{ .webhookPrivateOrigins | quote }}
   ELASTICSEARCH_URL: {{ tpl (required "Missing elasticsearch.url" $.Values.elasticsearch.url) $ | trimSuffix "/" | quote }}
   ELASTICSEARCH_INDEX_PREFIX: {{ $.Values.elasticsearch.indexPrefix | quote }}
   API_ASSET_OWNER_PROPERTY_REQUIRED_ROLE: {{ .roles.assetOwnerPropertyRequiredRole | default "" | quote }}
@@ -16,12 +21,17 @@ data:
   PWI_EXPOSE_CLIENT_URL: {{ tpl $.Values.expose.client.baseUrl $ | quote }}
   PWI_UPLOADER_API_URL: {{ tpl $.Values.uploader.api.baseUrl $ | quote }}
   PWI_DATABOX_EXPOSE_INTEGRATION_CLIENT_ID: {{ $.Values.databox.exposeIntegration.clientId | default "" | quote }}
-  ALLOWED_FILE_TYPES: {{ $.Values.databox.allowedFileTypes | quote }}
+  ALLOWED_FILE_TYPES: {{ include "app.allowedFileTypes" (dict "app" $.Values.databox "glob" $) | quote }}
+  PREFERRED_FILE_TYPES: {{ $.Values.storage.preferredFileTypes | quote }}
+  MAX_UPLOAD_FILE_SIZE: {{ $.Values.databox.maxUploadFileSize | quote }}
   {{- if $.Values.similarityEmbedder.enabled }}
   SIMILARITY_EMBEDDER_URL: {{ $.Values.similarityEmbedder.url | quote }}
   {{- end }}
   {{- if $.Values.faceRecognition.enabled }}
   FACE_RECOGNITION_URL: {{ $.Values.faceRecognition.url | quote }}
+  {{- end }}
+  {{- if $.Values.tika.enabled }}
+  TIKA_URL: {{ $.Values.tika.url | quote }}
   {{- end }}
 {{- include "app.s3Storage.configMap" $tplArgs | indent 2 }}
 {{- include "app.cloudFront.configMap" $tplArgs | indent 2 }}

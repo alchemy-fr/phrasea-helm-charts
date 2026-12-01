@@ -7,7 +7,7 @@ apiVersion: {{ template "ingress.apiVersion" $ }}
 kind: Ingress
 metadata:
   name: minio-console
-{{- with include "ingress.annotations" (dict "_" $ "name" "minio-console" "ingress" .ingress) }}
+{{- with include "ingress.annotations" (dict "_" $ "name" "minio-console" "ingress" .ingress "admin" true) }}
   {{- . | nindent 2 }}
 {{- end }}
 {{- if .ingress.extraLabels }}

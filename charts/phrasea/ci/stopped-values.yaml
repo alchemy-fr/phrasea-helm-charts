@@ -1,0 +1,5 @@
+# Stack stopped: only the configuration and the data stay.
+stack:
+  running: false
+  runSetups: false
+  runMigrations: false

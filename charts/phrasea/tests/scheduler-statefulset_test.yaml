@@ -1,0 +1,27 @@
+suite: scheduler statefulsets
+templates:
+  - scheduler-statefulset.yml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: runs a single scheduler per application, shifted by stack.schedulerOffset
+    set:
+      stack.schedulerOffset: 30
+      uploader.scheduler.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: StatefulSet
+      - equal:
+          path: spec.replicas
+          value: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCHEDULER_OFFSET
+            value: "30"
+      - equal:
+          path: metadata.name
+          value: expose-scheduler
+        documentIndex: 1

@@ -1,0 +1,53 @@
+name: Test Charts
+
+on:
+  # The pushes of this repository run it through release.yml
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # A pull request from a branch of this repository is already tested by its push
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Test (Helm ${{ matrix.helm }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        helm: [v3.22.1, v4.3.1]
+    env:
+      HAS_AWS_CREDENTIALS: ${{ secrets.AWS_ACCESS_KEY_ID != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: ${{ matrix.helm }}
+
+      # Without it, the private phrasea-parade dependency is dropped from the tested chart
+      - name: Log in to ECR (private Helm dependency)
+        if: env.HAS_AWS_CREDENTIALS == 'true'
+        run: |
+          aws ecr get-login-password --region eu-west-3 | helm registry login \
+            122649456891.dkr.ecr.eu-west-3.amazonaws.com --username AWS --password-stdin
+        env:
+          AWS_ACCESS_KEY_ID: "${{ secrets.AWS_ACCESS_KEY_ID }}"
+          AWS_SECRET_ACCESS_KEY: "${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+
+      - name: Lint, render, validate and unit test the charts
+        run: bin/test-charts.sh
+        env:
+          CHARTS_TEST_DIR: ${{ runner.temp }}/charts-test
+
+      - name: Upload the rendered manifests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: manifests-helm-${{ matrix.helm }}
+          path: ${{ runner.temp }}/charts-test/*.yaml
+          if-no-files-found: ignore

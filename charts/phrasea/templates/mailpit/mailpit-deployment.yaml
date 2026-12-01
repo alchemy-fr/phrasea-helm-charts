@@ -14,7 +14,9 @@ spec:
       labels:
         app: phrasea
         tier: mailpit
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "mailpit") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
       {{- end }}

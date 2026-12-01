@@ -1,50 +1,67 @@
 {{- range .Values._internal.services }}
 {{- $appName := . }}
-{{- if and $.Values.stack.running (index $.Values $appName).enabled }}
-{{- with (index $.Values $appName) }}
-{{- $tplArgs := dict "app" $appName "ctx" . "glob" $ }}
+{{- $app := index $.Values $appName }}
+{{- if and $.Values.stack.running $app.enabled }}
+{{- $deployments := list (dict "name" (printf "%s-worker" $appName) "replicas" $app.worker.replicas "priorities" $app.worker.priorities "resources" $app.worker.resources) }}
+{{- range $app.worker.extraDeployments }}
+{{- $name := required (printf "Missing name of an entry of %s.worker.extraDeployments" $appName) .name }}
+{{- $deployments = append $deployments (dict
+  "name" (printf "%s-worker-%s" $appName $name)
+  "replicas" (hasKey . "replicas" | ternary .replicas $app.worker.replicas)
+  "priorities" (required (printf "Missing priorities of %s.worker.extraDeployments %s" $appName $name) .priorities)
+  "resources" (mergeOverwrite (deepCopy $app.worker.resources) (.resources | default dict))
+) }}
+{{- end }}
+{{- range $deployments }}
+{{- $tplArgs := dict "app" $appName "ctx" $app "glob" $ }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ $appName }}-worker
+  name: {{ .name }}
 spec:
-  replicas: {{(index $.Values $appName).worker.replicas }}
+  replicas: {{ .replicas }}
   selector:
     matchLabels:
       app: phrasea
-      tier: {{ $appName }}-worker
+      tier: {{ .name }}
   template:
     metadata:
       labels:
         app: phrasea
-        tier: {{ $appName }}-worker
+        tier: {{ .name }}
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php" "app" $appName) | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
       {{- end }}
       containers:
-      - name: {{ $appName }}-worker
+      - name: {{ .name }}
         image: {{ $.Values.repository.baseUrl }}/ps-{{ $appName }}-worker:{{ $.Values.repository.tag }}
         imagePullPolicy: {{ $.Values.repository.imagePullPolicy }}
-        {{- if eq "true" (include "ps.resourceQuota" (dict "local" (index $.Values $appName).worker.resourceQuota "global" $.Values.resourceQuota)) }}
+        {{- if eq "true" (include "ps.resourceQuota" (dict "local" $app.worker.resourceQuota "global" $.Values.resourceQuota)) }}
         resources:
           requests:
-            memory: {{ (index $.Values $appName).worker.resources.requests.memory }}
-            cpu: {{ (index $.Values $appName).worker.resources.requests.cpu }}
+            memory: {{ .resources.requests.memory }}
+            cpu: {{ .resources.requests.cpu }}
           limits:
-            memory: {{ (index $.Values $appName).worker.resources.limits.memory }}
-            cpu: {{ (index $.Values $appName).worker.resources.limits.cpu }}
+            memory: {{ .resources.limits.memory }}
+            cpu: {{ .resources.limits.cpu }}
         {{- end }}
         terminationMessagePolicy: FallbackToLogsOnError
         env:
+        {{- with .priorities }}
+        - name: WORKER_PRIORITIES
+          value: {{ . | quote }}
+        {{- end }}
         {{- include "envRef.phpApp" $tplArgs | indent 8 }}
         {{- include "envRef.configuratorSecrets" $ | indent 8 }}
         envFrom:
         {{- include "envFrom.phpApp" $ | indent 8 }}
         {{- include "envFrom.rabbitmq" $ | indent 8 }}
         {{- include "envFrom.postgresql" $ | indent 8 }}
-        {{- include "envFrom.phpService" (dict "app" $appName "ctx" . "glob" $ "worker" true) | indent 8 }}
+        {{- include "envFrom.phpService" (dict "app" $appName "ctx" $app "glob" $ "worker" true) | indent 8 }}
 ---
 {{- end }}
 {{- end }}

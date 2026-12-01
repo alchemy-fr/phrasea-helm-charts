@@ -1,0 +1,22 @@
+# Databox only: the other applications and optional services disabled.
+expose:
+  enabled: false
+uploader:
+  enabled: false
+report:
+  enabled: false
+dashboard:
+  enabled: false
+notifications:
+  enabled: false
+sockudo:
+  enabled: false
+minio:
+  console:
+    enabled: false
+databox:
+  scheduler:
+    enabled: false
+  client:
+    ingress:
+      enabled: false

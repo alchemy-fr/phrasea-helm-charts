@@ -12,7 +12,13 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: configurator-setup
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "php") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{- include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}

@@ -5,6 +5,18 @@
 {{- $apiNode := . }}
 {{- if .ingress }}
 {{- if .ingress.enabled }}
+{{- $host := tpl .hostname $ }}
+{{- $tls := list }}
+{{- if .ingress.tls }}
+{{- range $value := .ingress.tls }}
+  {{- if not (hasKey $value "hosts") }}
+    {{- $_ := set $value "hosts" (list $host) }}
+  {{- end -}}
+{{- end }}
+{{- $tls = .ingress.tls }}
+{{- else if $.Values.ingress.tls.wildcard.enabled }}
+{{- $tls = list (dict "hosts" (list $host) "secretName" (include "secretRef.ingress.tls.wildcard" $)) }}
+{{- end }}
 apiVersion: {{ template "ingress.apiVersion" $ }}
 kind: Ingress
 metadata:
@@ -21,28 +33,78 @@ spec:
   {{- . | nindent 2 }}
 {{- end }}
   rules:
-  - host: {{ tpl .hostname $ }}
+  - host: {{ $host }}
     http:
       paths:
       {{- include "ingress.rule_path" (dict "_" $ "name" (printf "%s-api-nginx" $appName) "port" 80) | indent 6 }}
-{{- if .ingress.tls }}
-{{- $tlsNode := .ingress.tls -}}
-{{- range $value := $tlsNode }}
-  {{- if not (hasKey $value "hosts") }}
-    {{- $hosts := list (tpl $apiNode.hostname $) }}
-    {{- $_ := set $value "hosts" $hosts }}
-  {{- end -}}
-{{- end }}
+{{- with $tls }}
   tls:
-{{ toYaml $tlsNode | indent 2 }}
-{{- else if $.Values.ingress.tls.wildcard.enabled }}
-  tls:
-  - hosts:
-    - {{ tpl .hostname $ }}
-    secretName: {{ include "secretRef.ingress.tls.wildcard" $ }}
+{{ toYaml . | indent 2 }}
 {{- end }}
 {{- include "ingress.ipAllowlistMiddleware" (dict "_" $ "name" (printf "%s-api-ingress" $appName) "ingress" .ingress) }}
 ---
+{{- if eq $appName "expose" }}
+{{- $traefik := eq ($.Values.ingress.className | default "") "traefik" }}
+{{- if $traefik }}
+# Rejects every client (403): attached to the expose-api-internal-paths Ingress below.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: expose-api-internal-paths-deny
+  labels:
+    app: phrasea
+    tier: expose-api-nginx
+  {{- with $apiNode.ingress.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ipAllowList:
+    sourceRange:
+      - 127.0.0.1/32
+---
+{{- end }}
+# The Expose API nginx serves /purge (FastCGI cache purge): denied to every client, through a
+# deny-all Middleware with Traefik, through the denylist annotation with ingress-nginx (which
+# merges this Ingress into the same server). Expose purges through the expose-api-nginx Service.
+# Same TLS and global annotations as the expose-api-ingress Ingress: Traefik never matches an
+# HTTPS request against a router without TLS, which would then reach /purge through the
+# expose-api-ingress router.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: expose-api-internal-paths
+  labels:
+    app: phrasea
+    tier: expose-api-nginx
+  {{- with $apiNode.ingress.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- $deny := dict "nginx.ingress.kubernetes.io/denylist-source-range" "0.0.0.0/0,::/0" }}
+  {{- if $traefik }}
+  {{- $deny = dict "traefik.ingress.kubernetes.io/router.middlewares" (printf "%s-expose-api-internal-paths-deny@kubernetescrd" $.Release.Namespace) }}
+  {{- end }}
+  {{- include "ingress.annotations" (dict "_" $ "name" "expose-api-internal-paths" "ingress" (dict "annotations" $deny "ipAllowlist" (dict "enabled" false))) | nindent 2 }}
+spec:
+{{- with include "ingress.className" $ }}
+  {{- . | nindent 2 }}
+{{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /purge
+            pathType: Prefix
+            backend:
+              service:
+                name: expose-api-nginx
+                port:
+                  number: 80
+{{- with $tls }}
+  tls:
+{{ toYaml . | indent 4 }}
+{{- end }}
+---
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

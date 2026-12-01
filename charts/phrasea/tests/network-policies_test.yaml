@@ -1,0 +1,214 @@
+suite: network policies
+templates:
+  - network-policies/default-deny.yaml
+  - network-policies/apps.yaml
+  - network-policies/data-stores.yaml
+  - network-policies/services.yaml
+values:
+  - ../.dummy.values.yaml
+release:
+  name: my-release
+tests:
+  - it: renders no NetworkPolicy by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: denies the ingress of the pods of the release, the sub-charts left out
+    set:
+      networkPolicy.enabled: true
+    template: network-policies/default-deny.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/part-of: phrasea
+            policyTypes:
+              - Ingress
+
+  - it: lets the ingress controller reach the API nginx, and the Expose PHP pods the Expose one
+    set:
+      networkPolicy.enabled: true
+    template: network-policies/apps.yaml
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: traefik
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: traefik
+        documentSelector:
+          path: metadata.name
+          value: databox-api-nginx
+      - equal:
+          path: spec.ingress[0].from[1]
+          value:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                phrasea.alchemy.fr/role: php
+                phrasea.alchemy.fr/app: expose
+        documentSelector:
+          path: metadata.name
+          value: expose-api-nginx
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: my-release
+                      phrasea.alchemy.fr/role: nginx
+                      phrasea.alchemy.fr/app: uploader
+              ports:
+                - protocol: TCP
+                  port: 9000
+        documentSelector:
+          path: metadata.name
+          value: uploader-api-php
+
+  - it: lets the extra clients reach Keycloak
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.extraKeycloakClients:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: keycloak-bootstrap
+    template: network-policies/apps.yaml
+    documentSelector:
+      path: metadata.name
+      value: keycloak
+    asserts:
+      - lengthEqual:
+          path: spec.ingress[0].from
+          count: 4
+      - equal:
+          path: spec.ingress[0].from[3]
+          value:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/component: keycloak-bootstrap
+
+  - it: restricts the egress of the data stores to the DNS and their own dependencies
+    set:
+      networkPolicy.enabled: true
+    template: network-policies/data-stores.yaml
+    asserts:
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - protocol: UDP
+                  port: 53
+                - protocol: TCP
+                  port: 53
+        documentSelector:
+          path: metadata.name
+          value: redis
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/instance: my-release
+                    phrasea.alchemy.fr/role: rabbitmq
+            ports:
+              - protocol: TCP
+                port: 5672
+        documentSelector:
+          path: metadata.name
+          value: minio
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app: elasticsearch9-databox-master
+            release: my-release
+        documentSelector:
+          path: metadata.name
+          value: elasticsearch
+
+  - it: leaves the egress of the data stores open when restrictDataStoresEgress is false
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.restrictDataStoresEgress: false
+    template: network-policies/data-stores.yaml
+    documentSelector:
+      path: metadata.name
+      value: postgresql
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+      - notExists:
+          path: spec.egress
+
+  - it: renders no NetworkPolicy for the components outside of the chart
+    set:
+      networkPolicy.enabled: true
+      postgresql.enabled: false
+      rabbitmq.enabled: false
+      minio.enabled: false
+      elasticsearch.enabled: false
+      redis.enabled: false
+    template: network-policies/data-stores.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: lets report-api reach an external PostgreSQL on its port
+    set:
+      networkPolicy.enabled: true
+      postgresql.enabled: false
+      postgresql.port: 6432
+    template: network-policies/services.yaml
+    documentSelector:
+      path: metadata.name
+      value: report-api
+    asserts:
+      - equal:
+          path: spec.egress[1]
+          value:
+            ports:
+              - protocol: TCP
+                port: 6432
+
+  - it: renders the policies of the optional services only when they are enabled
+    set:
+      networkPolicy.enabled: true
+      mailpit.enabled: true
+      tika.enabled: true
+    template: network-policies/services.yaml
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9998
+        documentSelector:
+          path: metadata.name
+          value: tika
+
+  - it: requires a selector of the ingress controller
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.ingressController: null
+    # Helm stops at the first failing template, the last one in the alphabetical order
+    template: network-policies/services.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: networkPolicy.ingressController needs a namespaceSelector and/or a podSelector

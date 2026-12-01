@@ -6,6 +6,17 @@ kind: ConfigMap
 metadata:
   name: dashboard-client-config
 data:
+  {{- with .links }}
+  PARADE_CLIENT_URL: {{ .parade | default "" | quote }}
+  CONSENT_CLIENT_URL: {{ .consent | default "" | quote }}
+  LEND_CLIENT_URL: {{ .lend | default "" | quote }}
+  ORDER_CLIENT_URL: {{ .order | default "" | quote }}
+  {{- if .documentation }}
+  DASHBOARD_DOCUMENTATION_URL: {{ .documentation | quote }}
+  {{- else if $.Values.documentation.enabled }}
+  DASHBOARD_DOCUMENTATION_URL: {{ tpl $.Values.documentation.baseUrl $ | quote }}
+  {{- end }}
+  {{- end }}
   {{- if $.Values.mailpit.enabled }}
   MAILPIT_URL: {{ tpl $.Values.mailpit.baseUrl $ | quote }}
   {{- end }}

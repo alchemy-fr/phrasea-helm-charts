@@ -15,6 +15,9 @@ stack:
   runMigrations: true
   migrations:
     phpMemoryLimit: '1G'
+  # Shifts every periodic task of the schedulers (databox, expose, uploader) by this number of seconds,
+  # so that several stacks sharing the same resources do not run them at the same time
+  schedulerOffset: 0
 
 
 # Override full name of the deployed resources (e.g., phrasea-stg) useful for multiple certbot in the same cluster.
@@ -107,7 +110,50 @@ ingress:
 security:
   verifySsl: true
   verifyHost: true
+  # IPs/CIDRs (comma separated) allowed to set the X-Forwarded-* headers of the PHP applications: the CIDR of the
+  # ingress controller pods. REMOTE_ADDR trusts any immediate peer, so the default trusts any pod of the cluster.
+  # See "Trusted proxies" in the README.
+  trustedProxies: "127.0.0.1,REMOTE_ADDR"
+  # CIDRs (comma separated, e.g. the VPN or office ranges) allowed to reach the admin consoles through their Ingress:
+  # MinIO console, Mailpit and the master realm of Keycloak (/admin/master, /realms/master). Empty: no restriction.
+  # See "Admin consoles" in the README.
+  adminAllowedSourceRanges: ""
+  # Content Security Policy of the clients (scripts restricted to the nonce of each response)
+  csp:
+    # Only reported (Content-Security-Policy-Report-Only), not enforced: violations show in the browser console, and in
+    # Sentry when the frontend Sentry is enabled. List the sources below before enforcing it.
+    reportOnly: true
+    # Extra sources (space separated) the client pages may load files from or connect to (CDN other than the
+    # CloudFront URLs, external logo…)
+    extraSources: ""
 
+# NetworkPolicies: each component of the release only accepts its legitimate clients, and the data stores only reach
+# the DNS and their own dependencies. Requires a CNI enforcing the NetworkPolicies (Calico, Cilium...) and the selectors
+# of the ingress controller and DNS pods of the cluster. See "NetworkPolicies" in the README.
+networkPolicy:
+  enabled: false
+  # Pods of the ingress controller (namespaceSelector and/or podSelector of a NetworkPolicyPeer), Traefik installed with
+  # its Helm chart in the "traefik" namespace by default. ingress-nginx: kubernetes.io/metadata.name: ingress-nginx and
+  # app.kubernetes.io/name: ingress-nginx.
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: traefik
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: traefik
+  # Restrict the egress of the data stores to DNS and their own dependencies
+  restrictDataStoresEgress: true
+  # Pods of the cluster DNS (namespaceSelector and/or podSelector of a NetworkPolicyPeer)
+  dns:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+    podSelector:
+      matchLabels:
+        k8s-app: kube-dns
+  # Extra clients allowed to reach Keycloak (e.g. the parade bootstrap job): list of NetworkPolicyPeer
+  extraKeycloakClients: []
 
 image:
   pullSecret:
@@ -229,7 +275,8 @@ keycloak:
   hostname: "keycloak.{{ .Values.stack.domain }}"
   baseUrl: "https://keycloak.{{ .Values.stack.domain }}"
   internalBaseUrl: http://keycloak
-  # Comma separated list of IPs/CIDRs allowed to set the X-Forwarded-* headers (e.g. the ingress controller pods CIDR).
+  # Comma separated list of IPs/CIDRs allowed to set the X-Forwarded-* headers: set the CIDR of the ingress controller
+  # pods, as in security.trustedProxies (Keycloak does not understand REMOTE_ADDR, hence its own value).
   # Empty: trust any source.
   proxyTrustedAddresses:
   ingress:
@@ -257,20 +304,40 @@ auth:
 notifications:
   enabled: true
 
+storage:
+  # Allowed file types of Databox, Uploader and Expose: "mime/type(.ext1,.ext2),…", each type with the extensions
+  # allowed for it. An upload is accepted when one entry matches its MIME type and lists its extension; "*" only stands
+  # for the subtype (a "*/*" entry fails every upload). An extension listed under a type its files are not of (".indd"
+  # under "image/*") is never accepted. Includes the output formats of the renditions that Databox publishes to Expose
+  # (webm, ogg, apng…). databox.allowedFileTypes, uploader.allowedFileTypes and expose.allowedFileTypes override it for
+  # one application. Empty, with no override, accepts every file.
+  allowedFileTypes: "image/*(.jpg,.jpeg,.jpe,.jfif,.bmp,.tif,.tiff,.gif,.png,.apng,.heic,.webp,.svg,.svgz,.psd,.psb,.psdt,.dng,.emf,.wmf,.eps,.epsf,.epsi,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.mrw,.orf,.pef,.dcr,.k25,.kdc),application/*(.pdf,.doc,.docx,.docm,.dot,.dotx,.dotm,.xls,.xlsx,.xlsm,.xlsb,.xlt,.xltx,.xltm,.xlam,.xlw,.ppt,.pptx,.pptm,.pot,.potx,.potm,.pps,.ppsx,.ppsm,.ppa,.ppam,.odt,.ods,.rtf,.wps,.csv,.xml,.psd,.psb,.psdt,.ai,.ait,.eps,.epsf,.epsi,.ps,.emf,.wmf,.mht,.mhtml,.idml,.idms,.icml,.aep,.prproj,.mxf,.ogg),text/*(.txt,.md,.csv,.htm,.html,.xml,.rtf),video/*(.mpg,.mpeg,.mov,.avi,.mp2,.mp4,.m4v,.mkv,.hevc,.wmv,.webm,.ogv,.ogg),audio/*(.aac,.aiff,.aif,.wav,.mp3,.mp2,.m4a,.m4r,.wma,.ogg,.oga,.opus,.flac,.ac3),application/x-indesign(.indd,.indt)"
+  # Usual type of the extensions for which the MIME database gives another type first, or none (same format), read by
+  # every API and worker. If you override it, start from this value.
+  preferredFileTypes: "video/x-ms-wmv(.wmv),video/mp4(.mp4),image/vnd.adobe.photoshop(.psb,.psdt),application/x-indesign(.indd,.indt),application/illustrator(.ait),application/vnd.adobe.aftereffects.project(.aep),application/vnd.adobe.indesign-idml-package(.idml),application/vnd.adobe.indesign-idms(.idms),application/vnd.adobe.incopy-icml(.icml),application/vnd.adobe.premiere-project(.prproj),application/vnd.ms-powerpoint(.ppa,.pot,.pps),application/vnd.ms-excel(.xlt,.xlw)"
+
 databox:
   enabled: true
   # this option enable the import of fixtures after setup
   # warning: this will erase existing data in databases.
   importFixtures: false
-  allowedFileTypes: "image/*(.jpg,.jpeg,.bmp,.tif,.gif,.png,.heic,.webp,.svg,.psd,.psb,.ai,.dng,.jfif,.jpe,.psdt,.emf,.wmf,.svgz,.ait,.eps,.epsf,.epsi,.indd,.indt,.idml,.idms,.icml,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.mrw,.orf,.pef,.dcr,.k25,.kdc),application/*(.pdf,.doc,.docx,.md,.txt,.xls,.xlsx,.odt,.psd,.psb,.csv,.ods,.dot,.dotm,.dotx,.docm,.rtf,.wps,.xlam,.xlsb,.xlsm,.xlt,.xltm,.xltx,.xlw,.html,.htm,.mht,.mhtml,.ppt,.pptm,.pptx,.pps,.ppsm,.ppsx,.pot,.potm,.potx,.ppa,.ppam,.ps,.aep,.prproj),video/*(.mpg,.mpeg,.mov,.avi,.mxf,.mp2,.mp4,.m4v,.m4a,.mkv,.hevc,.webm,.wmv),audio/*(.ogg,.opus,.m4r,.ac3,.flac,.aac,.mp3,.aiff,.aif,.wav)"
+  # Allowed file types of this application, overriding storage.allowedFileTypes (same format); empty:
+  # storage.allowedFileTypes
+  allowedFileTypes: ""
   # Min size for multipart upload chunks in bytes (default 20Mb) - must be at least 5Mb for AWS S3 and some S3-compatible providers
   s3MultipartMinChunkSize: "20971520"
   # Max size for multipart upload chunks in bytes (default 5Gb)
   s3MultipartMaxChunkSize: "5368709120"
   # Max number of parts for multipart upload
   s3MultipartMaxPartNumber: "10000"
-  # Max object size for multipart upload in bytes (default 48.8 TiB)
-  s3MaxObjectSize: "52776558133248"
+  # Max object size of the storage in bytes (default 5 TiB, the largest object S3 accepts)
+  s3MaxObjectSize: "5497558138880"
+  # Multipart upload requests (creation and part URLs) accepted per minute and per user
+  multipartUploadRateLimit: 60
+  # Multipart uploads a user may have in progress (neither completed nor cancelled) at the same time
+  multipartUploadMaxPending: 20
+  # Maximum size of a file uploaded to Databox in bytes (default 100 GiB), within s3MaxObjectSize
+  maxUploadFileSize: "107374182400"
   api:
     replicas: 1
     ingress:
@@ -291,8 +358,31 @@ databox:
       limits:
         cpu: "2000m"
         memory: "2048Mi"
+    # PHP-FPM pool of the API pods. Every busy FPM process holds a request: once maxChildren are busy, the next ones
+    # wait for a free one. Keep maxChildren x the PHP memory limit (132M), plus the shared opcache (256M), under the
+    # memory limit of the pod: 12 x 132M + 256M = 1.8G for 2Gi.
+    phpFpm:
+      pm: dynamic
+      maxChildren: 12
+      startServers: 3
+      minSpareServers: 2
+      maxSpareServers: 6
+      maxRequests: 500
     config:
       requestSignatureTtl: 86400
+      # Days the audit log entries are kept (purged every night), 0 to keep them forever
+      auditLogRetentionDays: 365
+      # Highest `timeout` (seconds) a rendition definition may set (ffmpeg modules, document_to_pdf), also the default
+      # timeout of the ffmpeg modules
+      maxRenditionBuildTime: 3600
+      # Files an export downloads at once (1 downloads them one by one)
+      exportDownloadConcurrency: 8
+      # Origins (scheme, host and port), comma separated, that the base URL of a Phraseanet or Expose integration, or
+      # of an LLM provider (AI describer), may reach on the private network besides phraseanet.baseUrl and
+      # expose.api.baseUrl, e.g. https://phraseanet.internal
+      integrationPrivateOrigins: ""
+      # Origins, comma separated, that the URL of a webhook may reach on the private network
+      webhookPrivateOrigins: ""
       roles:
         assetOwnerPropertyRequiredRole:
         collectionOwnerPropertyRequiredRole:
@@ -318,7 +408,8 @@ databox:
         region: eu-west-3
         privateKey:
         keyPairId:
-        ttl: 86400
+        # A signed URL stays valid for its whole TTL, even once its user has lost access to the file
+        ttl: 3600
       # Default Phraseanet instance used by the workspace integrations (PWI_PHRASEANET_URL / PWI_PHRASEANET_API_TOKEN)
       phraseanet:
         baseUrl:
@@ -356,6 +447,9 @@ databox:
       tls: []
     oauthClient:
       id: databox-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: false
     # Optional custom logo (APP_LOGO_SRC)
     logoSrc:
     # Public Mapbox token (pk.*), exposed to the browser through MAPBOX_TOKEN.
@@ -380,8 +474,20 @@ databox:
         apiVersion: "3"
   worker:
     replicas: 1
+    # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
+    # transports in priority order, separated by ",", with an optional ":N" number of processes. Empty: the default of
+    # the image. Every transport must be consumed by this Deployment or by one of extraDeployments.
+    priorities: ""
+    # Additional worker Deployments (<app>-worker-<name>), e.g. to consume the heavy transports apart, each with its own
+    # priorities (required), replicas and resources (defaults to the ones above):
+    # - name: heavy
+    #   priorities: "p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low:2"
+    #   replicas: 1
+    #   resources: {}
+    extraDeployments: []
     # Override global resourceQuota for this service (true/false), defaults to global value
     # resourceQuota:
+    # Shared by every process of the worker, each having its own PHP memory limit: raise it with their number
     resources:
       requests:
         cpu: "100m"
@@ -528,17 +634,26 @@ expose:
   # this option enable the import of fixtures after setup
   # warning: this will erase existing data in databases.
   importFixtures: false
+  # Allowed file types of Expose, overriding storage.allowedFileTypes (same format); empty: storage.allowedFileTypes.
+  # Must accept what Databox publishes there: the types allowed in Databox plus the output formats of the renditions
+  # (webm, ogg, apng, tiff…).
+  allowedFileTypes: ""
   # Min size for multipart upload chunks in bytes (default 20Mb) - must be at least 5Mb for AWS S3 and some S3-compatible providers
   s3MultipartMinChunkSize: "20971520"
   # Max size for multipart upload chunks in bytes (default 5Gb)
   s3MultipartMaxChunkSize: "5368709120"
   # Max number of parts for multipart upload
   s3MultipartMaxPartNumber: "10000"
-  # Max object size for multipart upload in bytes (default 48.8 TiB)
-  s3MaxObjectSize: "52776558133248"
+  # Max object size of the storage in bytes (default 5 TiB, the largest object S3 accepts)
+  s3MaxObjectSize: "5497558138880"
+  # Multipart upload requests (creation and part URLs) accepted per minute and per user
+  multipartUploadRateLimit: 60
+  # Multipart uploads a user may have in progress (neither completed nor cancelled) at the same time
+  multipartUploadMaxPending: 20
+  # Maximum size of a file uploaded to Expose in bytes (default 100 GiB), within s3MaxObjectSize
+  maxUploadFileSize: "107374182400"
   api:
     replicas: 1
-    subnet: 0.0.0.0/0
     ingress:
       enabled: true
       annotations:
@@ -558,6 +673,16 @@ expose:
       limits:
         cpu: "2000m"
         memory: "2048Mi"
+    # PHP-FPM pool of the API pods. Every busy FPM process holds a request: once maxChildren are busy, the next ones
+    # wait for a free one. Keep maxChildren x the PHP memory limit (132M), plus the shared opcache (256M), under the
+    # memory limit of the pod: 12 x 132M + 256M = 1.8G for 2Gi.
+    phpFpm:
+      pm: dynamic
+      maxChildren: 12
+      startServers: 3
+      minSpareServers: 2
+      maxSpareServers: 6
+      maxRequests: 500
     config:
       requestSignatureTtl: 86400
       s3Storage:
@@ -582,7 +707,8 @@ expose:
         region: eu-west-3
         privateKey:
         keyPairId:
-        ttl: 86400
+        # A signed URL stays valid for its whole TTL, even once its user has lost access to the file
+        ttl: 3600
       phraseanet:
         baseUrl:
         oauthToken:
@@ -597,6 +723,17 @@ expose:
     externalSecretName:
   worker:
     replicas: 1
+    # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
+    # transports in priority order, separated by ",", with an optional ":N" number of processes. Empty: the default of
+    # the image. Every transport must be consumed by this Deployment or by one of extraDeployments.
+    priorities: ""
+    # Additional worker Deployments (<app>-worker-<name>), e.g. to consume the heavy transports apart, each with its own
+    # priorities (required), replicas and resources (defaults to the ones above):
+    # - name: heavy
+    #   priorities: "p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low:2"
+    #   replicas: 1
+    #   resources: {}
+    extraDeployments: []
     # Override global resourceQuota for this service (true/false), defaults to global value
     # resourceQuota:
     resources:
@@ -606,6 +743,18 @@ expose:
       limits:
         cpu: "2000m"
         memory: "2048Mi"
+  # Runs the periodic tasks (Symfony Scheduler): abandoned multipart uploads purge... Always a single pod.
+  scheduler:
+    enabled: true
+    # Override global resourceQuota for this service (true/false), defaults to global value
+    # resourceQuota:
+    resources:
+      requests:
+        cpu: "25m"
+        memory: "128Mi"
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
   client:
     hostname: "expose.{{ .Values.stack.domain }}"
     baseUrl: "https://expose.{{ .Values.stack.domain }}"
@@ -627,6 +776,9 @@ expose:
       allowedFrameAncestors: ""
     oauthClient:
       id: expose-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: true
     mapbox:
       token: "define-me"
     logoUrl: ""
@@ -639,15 +791,21 @@ expose:
 
 uploader:
   enabled: true
-  allowedFileTypes: "image/*(.jpg,.jpeg,.bmp,.tif,.gif,.png,.heic,.webp,.svg,.psd,.psb,.ai,.dng,.jfif,.jpe,.psdt,.emf,.wmf,.svgz,.ait,.eps,.epsf,.epsi,.indd,.indt,.idml,.idms,.icml,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.rw2,.mrw,.orf,.pef,.dcr,.k25,.kdc),application/*(.pdf,.doc,.docx,.md,.txt,.xls,.xlsx,.odt,.psd,.psb,.csv,.ods,.dot,.dotm,.dotx,.docm,.rtf,.wps,.xlam,.xlsb,.xlsm,.xlt,.xltm,.xltx,.xlw,.html,.htm,.mht,.mhtml,.ppt,.pptm,.pptx,.pps,.ppsm,.ppsx,.pot,.potm,.potx,.ppa,.ppam,.ps,.aep,.prproj),video/*(.mpg,.mpeg,.mov,.avi,.mxf,.mp2,.mp4,.m4v,.m4a,.mkv,.hevc,.webm,.wmv),audio/*(.ogg,.opus,.m4r,.ac3,.flac,.aac,.mp3,.aiff,.aif,.wav)"
+  # Allowed file types of this application, overriding storage.allowedFileTypes (same format); empty:
+  # storage.allowedFileTypes
+  allowedFileTypes: ""
   # Min size for multipart upload chunks in bytes (default 20Mb) - must be at least 5Mb for AWS S3 and some S3-compatible providers
   s3MultipartMinChunkSize: "20971520"
   # Max size for multipart upload chunks in bytes (default 5Gb)
   s3MultipartMaxChunkSize: "5368709120"
   # Max number of parts for multipart upload
   s3MultipartMaxPartNumber: "10000"
-  # Max object size for multipart upload in bytes (default 48.8 TiB)
-  s3MaxObjectSize: "52776558133248"
+  # Max object size of the storage in bytes (default 5 TiB, the largest object S3 accepts)
+  s3MaxObjectSize: "5497558138880"
+  # Multipart upload requests (creation and part URLs) accepted per minute and per user
+  multipartUploadRateLimit: 60
+  # Multipart uploads a user may have in progress (neither completed nor cancelled) at the same time
+  multipartUploadMaxPending: 20
   api:
     replicas: 1
     ingress:
@@ -669,8 +827,25 @@ uploader:
       limits:
         cpu: "2000m"
         memory: "2048Mi"
+    # PHP-FPM pool of the API pods. Every busy FPM process holds a request: once maxChildren are busy, the next ones
+    # wait for a free one. Keep maxChildren x the PHP memory limit (132M), plus the shared opcache (256M), under the
+    # memory limit of the pod: 12 x 132M + 256M = 1.8G for 2Gi.
+    phpFpm:
+      pm: dynamic
+      maxChildren: 12
+      startServers: 3
+      minSpareServers: 2
+      maxSpareServers: 6
+      maxRequests: 500
     config:
       deleteAssetGracefulTime: 0
+      # Maximum lifetime of an upload link, in days: every link must expire within it
+      uploadLinkMaxTtl: 90
+      # Downloads from a URL (POST /downloads) accepted per hour and per user
+      downloadRateLimit: 30
+      # Origins (scheme, host and port), comma separated, of the targets notified on the private network besides
+      # Databox (databox.api.baseUrl), e.g. https://phraseanet.internal
+      targetPrivateOrigins: ""
       assetConsumerCommitUri:
       assetConsumerAccessToken:
       requestSignatureTtl: 3600
@@ -702,6 +877,17 @@ uploader:
     externalSecretName:
   worker:
     replicas: 1
+    # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
+    # transports in priority order, separated by ",", with an optional ":N" number of processes. Empty: the default of
+    # the image. Every transport must be consumed by this Deployment or by one of extraDeployments.
+    priorities: ""
+    # Additional worker Deployments (<app>-worker-<name>), e.g. to consume the heavy transports apart, each with its own
+    # priorities (required), replicas and resources (defaults to the ones above):
+    # - name: heavy
+    #   priorities: "p1,p2,heavy,heavy_low,bulk,bulk_heavy,bulk_heavy_low:2"
+    #   replicas: 1
+    #   resources: {}
+    extraDeployments: []
     # Override global resourceQuota for this service (true/false), defaults to global value
     # resourceQuota:
     resources:
@@ -742,6 +928,9 @@ uploader:
       tls: []
     oauthClient:
       id: uploader-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: false
   rabbitmq:
     vhost: uploader
   database:
@@ -791,6 +980,17 @@ dashboard:
   client:
     oauthClient:
       id: dashboard-app
+    # Whether the search engines may index this client (robots.txt and robots meta tag, ALLOW_INDEXING). The link
+    # previews of the shares work either way.
+    allowIndexing: false
+  # URLs of the dashboard tiles of the applications outside this chart, each tile hidden when its URL is empty
+  links:
+    parade:
+    consent:
+    lend:
+    order:
+    # Defaults to documentation.baseUrl when the documentation is enabled
+    documentation:
 
 documentation:
   # true for including documentation inside the deployment 
@@ -981,23 +1181,53 @@ elasticsearch:
   # Also names the StatefulSet and its PVC: Elasticsearch 9 cannot start on the data of the former 7.x cluster
   # (elasticsearch-databox), so the 9.x one starts on a new volume.
   clusterName: elasticsearch9-databox
-  # Security disabled, as in the docker compose stack: plain HTTP on the internal network.
-  # The readiness probe still requires the "elastic" password Secret (secret.enabled), ignored by Elasticsearch.
+  # The pods, StatefulSet and Service of the subchart are named <clusterName>-<nodeGroup>
+  nodeGroup: master
+  # Security enabled without TLS (plain HTTP inside the cluster), as in the docker compose stack. Without transport TLS,
+  # Elasticsearch only starts with the single-node discovery: keep a single replica.
   protocol: http
   createCert: false
+  # No master role listed, so that the subchart sets no cluster.initial_master_nodes, refused with the single-node
+  # discovery: the node keeps every role.
+  roles: []
+  secret:
+    enabled: true
+    # __SET_ME__ Password of the "elastic" superuser, only used by the readiness probe and the elasticsearch-setup Job.
+    # Never leave it empty: the subchart would generate a new one at each upgrade.
+    password: '__CHANGE_ME_RqedMZRDy8aNskdj6N'
   extraEnvs:
     - name: xpack.security.enabled
+      value: "true"
+    - name: xpack.security.http.ssl.enabled
       value: "false"
+    - name: xpack.security.transport.ssl.enabled
+      value: "false"
+    - name: discovery.type
+      value: single-node
   # The subchart test pod only supports HTTPS
   tests:
     enabled: false
+  # Elasticsearch does not call the Kubernetes API: no ServiceAccount token in its pods
+  rbac:
+    automountToken: false
   minimumMasterNodes: 1
   # Single replica mode: accept 'yellow' cluster status (shards cannot be replicated with only 1 node)
   # For multi-node cluster (replicas >= 3), comment this line to require 'green' status (default)
   clusterHealthCheckParams: "wait_for_status=yellow&timeout=1s"
   # External Elasticsearch URL, defaults to the service of the elasticsearch subchart (<clusterName>-master)
   url: "http://{{ .Values.elasticsearch.clusterName }}-master:9200"
+  # Prefix of every index name (e.g. "phrasea_prod_"). Required on a cluster shared with other deployments: it also
+  # scopes the user of the applications, the admin index screens and the populate locks.
   indexPrefix: ""
+  # Basic authentication of the applications (ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD). With the bundled
+  # Elasticsearch, the elasticsearch-setup Job creates this user (not "elastic") with every privilege on the indices
+  # starting with indexPrefix (all the indices when it is empty). With an external cluster, provide an existing user,
+  # or empty both for a cluster without authentication.
+  username: databox
+  # __SET_ME__
+  password: '__CHANGE_ME_R6qjTruPjuWD1XGdjt'
+  # Existing Secret holding ELASTICSEARCH_USERNAME and ELASTICSEARCH_PASSWORD (otherwise created from username and password)
+  externalSecretName:
   resources:
     requests:
       cpu: "100m"
@@ -1077,6 +1307,28 @@ faceRecognition:
       cpu: "2000m"
       memory: "2Gi"
 
+# Apache Tika server (official image, Tesseract OCR included) of the Databox "Text extraction" integration: text of
+# the documents and OCR of the scanned pages and images.
+tika:
+  enabled: false
+  image:
+    # ~1 GB, with the eng, fra, deu, ita and spa Tesseract languages
+    repository: apache/tika
+    tag: 3.4.0.0-full
+    pullPolicy: IfNotPresent
+  replicas: 1
+  # Endpoint reached by the Databox API and worker (TIKA_URL)
+  url: http://tika:9998
+  # Override global resourceQuota for this service (true/false), defaults to global value
+  # resourceQuota:
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "3Gi"
+
 sockudo:
   enabled: true
   host: "ws.{{ .Values.stack.domain }}"
@@ -1132,8 +1384,10 @@ matomo:
   siteId:
   authToken:
   mediaPluginEnabled: false
-  # Databox client: track visitors without any cookie (_pk_*)
+  # Clients: track visitors without any cookie (_pk_*)
   disableCookies: false
+  # Clients: ask the visitor before setting the Matomo cookies (banner)
+  cookieConsent: true
   syncPhraseanet:
     enabled: false
     schedule: '30 5 * * *'
@@ -1212,6 +1466,10 @@ sentry:
   frontend:
     enabled: ~
     clientDsn: ~
+    # Browser error envelopes relayed per minute and per client IP by each client pod (`/api/relay`)
+    tunnelRateLimitPerIp: 30
+    # Browser error envelopes relayed per minute by each client pod, all IPs included
+    tunnelRateLimitGlobal: 300
 
 ImageMagick:
   policy:
@@ -1222,4 +1480,10 @@ ImageMagick:
     disk: 40GiB
     map: 2GiB
     width: 48KP
+    # Defaults to the width
+    height:
+    # Seconds an ImageMagick command may last
+    time: 120
+    # Images ImageMagick may read from one file (frames of an animation, pages of a document)
+    listLength: 128
     version: 7
