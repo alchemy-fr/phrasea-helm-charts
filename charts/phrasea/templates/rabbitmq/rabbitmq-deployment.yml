@@ -17,7 +17,9 @@ spec:
       labels:
         app: phrasea
         tier: rabbitmq
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "rabbitmq") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
       {{- end }}
@@ -39,11 +41,11 @@ spec:
         {{- if eq "true" (include "ps.resourceQuota" (dict "local" .resourceQuota "global" $.Values.resourceQuota)) }}
         resources:
           requests:
-            memory: {{ .resources.requests.memory | default "256Mi" }}
-            cpu: {{ .resources.requests.cpu | default "100m" }}
+            memory: {{ .resources.requests.memory }}
+            cpu: {{ .resources.requests.cpu }}
           limits:
-            memory: {{ .resources.limits.memory | default "1Gi" }}
-            cpu: {{ .resources.limits.cpu | default "1000m" }}
+            memory: {{ .resources.limits.memory }}
+            cpu: {{ .resources.limits.cpu }}
         {{- end }}
         terminationMessagePolicy: FallbackToLogsOnError
         volumeMounts:

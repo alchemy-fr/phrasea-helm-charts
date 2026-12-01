@@ -15,23 +15,25 @@ spec:
       labels:
         app: phrasea
         tier: report-api
+        {{- include "phrasea.podLabels" (dict "ctx" $ "role" "report-api") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{ include "imagePullSecrets" $ | indent 6 }}
       {{- if $.Values.nodeSelector }}
       nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
       {{- end }}
       containers:
       - name: report-api
-        image: {{ $.Values.repository.baseUrl }}/ps-report-api:{{ $.Values.repository.tag }}
-        imagePullPolicy: {{ $.Values.repository.imagePullPolicy }}
+        image: "{{ .image.repository }}:{{ .image.tag }}"
+        imagePullPolicy: {{ .image.pullPolicy }}
         {{- if eq "true" (include "ps.resourceQuota" (dict "local" .api.resourceQuota "global" $.Values.resourceQuota)) }}
         resources:
           requests:
-            memory: {{ .api.resources.requests.memory | default "256Mi" }}
-            cpu: {{ .api.resources.requests.cpu | default "50m" }}
+            memory: {{ .api.resources.requests.memory }}
+            cpu: {{ .api.resources.requests.cpu }}
           limits:
-            memory: {{ .api.resources.limits.memory | default "2048Mi" }}
-            cpu: {{ .api.resources.limits.cpu | default "2000m" }}
+            memory: {{ .api.resources.limits.memory }}
+            cpu: {{ .api.resources.limits.cpu }}
         {{- end }}
         terminationMessagePolicy: FallbackToLogsOnError
         envFrom:

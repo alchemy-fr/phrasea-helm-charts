@@ -23,3 +23,6 @@
 # Documentation files that should not be rendered as templates
 templates/cert-issuer/README.md
 templates/cert-issuer/README.txt
+# Test values and unit tests of the chart
+ci/
+tests/

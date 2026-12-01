@@ -1,0 +1,201 @@
+suite: admin console ingresses
+templates:
+  - ingress/admin-allowed-source-ranges-middleware.yaml
+  - keycloak/keycloak-ingress.yaml
+  - keycloak/keycloak-master-ingress.yaml
+  - mailpit/mailpit-ingress.yaml
+  - minio/minio-console-ingress.yaml
+values:
+  - ../.dummy.values.yaml
+release:
+  name: phrasea
+  namespace: phrasea
+capabilities:
+  apiVersions:
+    - networking.k8s.io/v1/Ingress
+tests:
+  - it: does not restrict the consoles by default
+    set:
+      mailpit.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: ingress/admin-allowed-source-ranges-middleware.yaml
+      - hasDocuments:
+          count: 0
+        template: keycloak/keycloak-master-ingress.yaml
+      - notExists:
+          path: metadata.annotations
+        template: minio/minio-console-ingress.yaml
+      - notExists:
+          path: metadata.annotations
+        template: mailpit/mailpit-ingress.yaml
+
+  - it: restricts the consoles through a Traefik Middleware
+    set:
+      security.adminAllowedSourceRanges: "203.0.113.0/24, 198.51.100.10/32"
+      mailpit.enabled: true
+    asserts:
+      - isKind:
+          of: Middleware
+        template: ingress/admin-allowed-source-ranges-middleware.yaml
+      - equal:
+          path: spec.ipAllowList.sourceRange
+          value:
+            - 203.0.113.0/24
+            - 198.51.100.10/32
+        template: ingress/admin-allowed-source-ranges-middleware.yaml
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-admin-allowed-source-ranges@kubernetescrd
+        template: minio/minio-console-ingress.yaml
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-admin-allowed-source-ranges@kubernetescrd
+        template: mailpit/mailpit-ingress.yaml
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-admin-allowed-source-ranges@kubernetescrd
+        template: keycloak/keycloak-master-ingress.yaml
+      - notExists:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+        template: keycloak/keycloak-ingress.yaml
+
+  - it: puts the Middleware first in the router middlewares of the Ingress
+    set:
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      ingress.annotations:
+        traefik.ingress.kubernetes.io/router.middlewares: phrasea-global@kubernetescrd
+      minio.console.ingress.annotations:
+        traefik.ingress.kubernetes.io/router.middlewares: phrasea-own@kubernetescrd
+    asserts:
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-admin-allowed-source-ranges@kubernetescrd,phrasea-own@kubernetescrd
+        template: minio/minio-console-ingress.yaml
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-admin-allowed-source-ranges@kubernetescrd,phrasea-global@kubernetescrd
+        template: keycloak/keycloak-master-ingress.yaml
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-global@kubernetescrd
+        template: keycloak/keycloak-ingress.yaml
+
+  - it: restricts the consoles through the allowlist annotation of ingress-nginx
+    set:
+      ingress.className: nginx
+      security.adminAllowedSourceRanges: "203.0.113.0/24, 198.51.100.10/32"
+      mailpit.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: ingress/admin-allowed-source-ranges-middleware.yaml
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/allowlist-source-range"]
+          value: 203.0.113.0/24,198.51.100.10/32
+        template: minio/minio-console-ingress.yaml
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/allowlist-source-range"]
+          value: 203.0.113.0/24,198.51.100.10/32
+        template: mailpit/mailpit-ingress.yaml
+      - equal:
+          path: metadata.annotations
+          value:
+            nginx.ingress.kubernetes.io/allowlist-source-range: 203.0.113.0/24,198.51.100.10/32
+            nginx.ingress.kubernetes.io/proxy-buffer-size: 16k
+            nginx.ingress.kubernetes.io/proxy-buffers-number: "4"
+        template: keycloak/keycloak-master-ingress.yaml
+      - notExists:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/allowlist-source-range"]
+        template: keycloak/keycloak-ingress.yaml
+
+  - it: keeps the allowlist of the Ingress own annotations
+    set:
+      ingress.className: nginx
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      minio.console.ingress.annotations:
+        nginx.ingress.kubernetes.io/whitelist-source-range: 192.0.2.0/24
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            nginx.ingress.kubernetes.io/whitelist-source-range: 192.0.2.0/24
+        template: minio/minio-console-ingress.yaml
+
+  - it: overrides a global allowlist
+    set:
+      ingress.className: nginx
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      ingress.annotations:
+        nginx.ingress.kubernetes.io/allowlist-source-range: 0.0.0.0/0
+    asserts:
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/allowlist-source-range"]
+          value: 203.0.113.0/24
+        template: minio/minio-console-ingress.yaml
+
+  - it: routes the master realm paths of the Keycloak host to Keycloak, with its TLS
+    set:
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      keycloak.ingress.tls:
+        - secretName: keycloak-tls
+    template: keycloak/keycloak-master-ingress.yaml
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: metadata.name
+          value: keycloak-master
+      - equal:
+          path: spec.ingressClassName
+          value: traefik
+      - equal:
+          path: spec.rules
+          value:
+            - host: keycloak.local
+              http:
+                paths:
+                  - path: /admin/master
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: keycloak
+                        port:
+                          number: 80
+                  - path: /realms/master
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: keycloak
+                        port:
+                          number: 80
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - keycloak.local
+              secretName: keycloak-tls
+
+  - it: gives the master realm the wildcard certificate
+    set:
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      ingress.tls.wildcard.enabled: true
+      ingress.tls.wildcard.externalSecretName: wildcard-tls
+    template: keycloak/keycloak-master-ingress.yaml
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - keycloak.local
+              secretName: wildcard-tls
+
+  - it: does not render the master realm Ingress without the Keycloak one
+    set:
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      keycloak.ingress.enabled: false
+    template: keycloak/keycloak-master-ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 0

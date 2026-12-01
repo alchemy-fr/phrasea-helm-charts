@@ -1,0 +1,15 @@
+acme:
+  enabled: true
+  email: admin@example.com
+  production: true
+  provider: route53
+  route53:
+    accessKeyId: access-key-id
+    secretAccessKey: secret-access-key
+    hostedZoneId: Z0123456789
+
+# The Ingresses use the certificate issued by ACME
+ingress:
+  tls:
+    wildcard:
+      enabled: true

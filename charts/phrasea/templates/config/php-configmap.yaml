@@ -4,20 +4,20 @@ metadata:
   name: php-config
 data:
   APP_ENV: prod
-  VERIFY_SSL: {{ .Values.security.verifySsl | default true | quote }}
-  TRUSTED_PROXIES: 127.0.0.1,REMOTE_ADDR
-  NOTIFICATIONS_ENABLED: {{ .Values.notifications.enabled | default false | quote }}
+  VERIFY_SSL: {{ .Values.security.verifySsl | quote }}
+  TRUSTED_PROXIES: {{ .Values.security.trustedProxies | quote }}
+  NOTIFICATIONS_ENABLED: {{ .Values.notifications.enabled | quote }}
 {{- if .Values.newrelic.enabled }}
   NEWRELIC_ENABLED: "1"
   NEWRELIC_LICENSE_KEY: {{ required "Missing newrelic.licenceKey" .Values.newrelic.licenceKey | quote }}
 {{- end }}
 {{- $sentry := .Values.sentry | default dict }}
 {{- $sentryBackend := get $sentry "backend" | default dict }}
-{{- $sentryBackendEnabled := get $sentryBackend "enabled" }}
+{{- $sentryBackendEnabled := index $sentryBackend "enabled" }}
 {{- if eq $sentryBackendEnabled nil }}
 {{- $sentryBackendEnabled = (get $sentry "enabled" | default false) }}
 {{- end }}
-{{- $sentryBackendDsn := get $sentryBackend "dsn" }}
+{{- $sentryBackendDsn := index $sentryBackend "dsn" }}
 {{- if eq $sentryBackendDsn nil }}
 {{- $sentryBackendDsn = (get $sentry "dsn") }}
 {{- end }}

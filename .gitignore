@@ -1,3 +1,4 @@
 Chart.lock
 *_values.yaml
 /test_values/
+.charts-test/

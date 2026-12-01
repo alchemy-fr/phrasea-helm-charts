@@ -1,0 +1,61 @@
+suite: PHP configuration
+templates:
+  - config/php-configmap.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: leaves Sentry and New Relic disabled by default
+    asserts:
+      - notExists:
+          path: data.SENTRY_DSN
+      - notExists:
+          path: data.NEWRELIC_ENABLED
+      - equal:
+          path: data.VERIFY_SSL
+          value: "false"
+      - equal:
+          path: data.TRUSTED_PROXIES
+          value: 127.0.0.1,REMOTE_ADDR
+
+  - it: trusts the configured proxies
+    set:
+      security.trustedProxies: 10.244.0.0/16
+    asserts:
+      - equal:
+          path: data.TRUSTED_PROXIES
+          value: 10.244.0.0/16
+
+  - it: configures the backend Sentry
+    set:
+      sentry.backend.enabled: true
+      sentry.backend.dsn: https://key@sentry.example.com/1
+    asserts:
+      - equal:
+          path: data.SENTRY_DSN
+          value: https://key@sentry.example.com/1
+      - equal:
+          path: data.SENTRY_ENVIRONMENT
+          value: prod
+
+  - it: reads the legacy sentry.enabled and sentry.dsn values
+    set:
+      sentry.enabled: true
+      sentry.dsn: https://key@sentry.example.com/legacy
+    asserts:
+      - equal:
+          path: data.SENTRY_DSN
+          value: https://key@sentry.example.com/legacy
+
+  - it: requires the DSN of the backend Sentry
+    set:
+      sentry.backend.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: Missing sentry backend DSN
+
+  - it: requires the licence key of New Relic
+    set:
+      newrelic.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: Missing newrelic.licenceKey
