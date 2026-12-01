@@ -102,6 +102,7 @@ tests:
       - equal:
           path: metadata.annotations
           value:
+            acme.cert-manager.io/http01-edit-in-place: "false"
             nginx.ingress.kubernetes.io/allowlist-source-range: 203.0.113.0/24,198.51.100.10/32
             nginx.ingress.kubernetes.io/proxy-buffer-size: 16k
             nginx.ingress.kubernetes.io/proxy-buffers-number: "4"
@@ -134,6 +135,43 @@ tests:
           path: metadata.annotations["nginx.ingress.kubernetes.io/allowlist-source-range"]
           value: 203.0.113.0/24
         template: minio/minio-console-ingress.yaml
+
+  - it: chains the admin Middleware before the IP allowlist one with Traefik
+    set:
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      ingress.ipAllowlist: [192.0.2.0/24]
+    asserts:
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-admin-allowed-source-ranges@kubernetescrd,phrasea-minio-console-ip-allowlist@kubernetescrd
+        template: minio/minio-console-ingress.yaml
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-admin-allowed-source-ranges@kubernetescrd,phrasea-keycloak-ingress-ip-allowlist@kubernetescrd
+        template: keycloak/keycloak-master-ingress.yaml
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-keycloak-ingress-ip-allowlist@kubernetescrd
+        template: keycloak/keycloak-ingress.yaml
+        documentIndex: 0
+
+  - it: replaces the IP allowlist with the admin ranges with ingress-nginx
+    set:
+      ingress.className: nginx
+      security.adminAllowedSourceRanges: 203.0.113.0/24
+      ingress.ipAllowlist: [192.0.2.0/24]
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            acme.cert-manager.io/http01-edit-in-place: "false"
+            nginx.ingress.kubernetes.io/allowlist-source-range: 203.0.113.0/24
+        template: minio/minio-console-ingress.yaml
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/whitelist-source-range"]
+          value: 192.0.2.0/24
+        template: keycloak/keycloak-ingress.yaml
 
   - it: routes the master realm paths of the Keycloak host to Keycloak, with its TLS
     set:

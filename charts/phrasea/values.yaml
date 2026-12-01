@@ -76,8 +76,23 @@ ingress:
   # The nginx.ingress.kubernetes.io/* annotations set below only apply to ingress-nginx.
   className: traefik
   # Annotations added to every Ingress of the chart. The annotations of each Ingress take
-  # precedence (e.g. traefik.ingress.kubernetes.io/router.middlewares: <ns>-<name>@kubernetescrd).
+  # precedence. With Traefik, prefer ingress.middlewares to attach Middlewares.
   annotations: {}
+  # CIDRs (or bare IPs) allowed on every Ingress of the chart. Empty: no restriction.
+  # The ingress controller must see the client IP (e.g. PROXY protocol behind a load balancer),
+  # and the services call each other through their public URLs: include the egress IPs of the
+  # cluster. Per Ingress, <service>.ingress.ipAllowlist overrides it:
+  #   ipAllowlist:
+  #     enabled: false   # this Ingress stays public
+  #     extra: []        # CIDRs added for this Ingress only
+  # Traefik: an ipAllowList Middleware per Ingress. Other classes: the ingress-nginx
+  # whitelist-source-range annotation. Restricted Ingresses get
+  # acme.cert-manager.io/http01-edit-in-place: "false", so that the Let's Encrypt HTTP-01
+  # challenges go through a cert-manager Ingress of their own, not filtered.
+  ipAllowlist: []
+  # Traefik only: Middlewares ("<namespace>-<name>@kubernetescrd") chained on every Ingress,
+  # after the IP allowlist one.
+  middlewares: []
   # __SET_ME__ TLS configuration
   tls:
     wildcard:
@@ -167,6 +182,9 @@ ecrTokenRefresher:
   awsAccessKeyId:
   awsSecretAccessKey:
 
+# Node labels every workload of the chart is scheduled on (spec.nodeSelector),
+# bundled services (redis, postgresql, websocket server, documentation) included.
+# Empty: no constraint. Example: {appPhrasea: "true"}
 nodeSelector:
 
 configurator:
@@ -1351,6 +1369,14 @@ sockudo:
       nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     extraLabels: {}
     tls: []
+  # /usage (connection statistics) on a dedicated host, restricted to usage.ipAllowlist.
+  # /usage, /stats and /operator are always denied on sockudo.host.
+  usage:
+    host: "ws-usage.{{ .Values.stack.domain }}"
+    # Empty: /usage is not published.
+    ipAllowlist: []
+    # Default: the wildcard certificate (ingress.tls.wildcard)
+    tls: []
 
 matomo:
   enabled: false
@@ -1398,8 +1424,18 @@ mailpit:
     size: 1Gi
 
 # Phrasea Parade — a commercial add-on, not included in the open-source images, info@alchemy.fr for more informations.
+# Parade is a dependency chart: it does not see the values of this chart. Its Ingresses
+# and pods are configured under parade.* with the same keys, to be kept in line with
+# ingress.className, ingress.ipAllowlist, ingress.middlewares and nodeSelector above.
 parade:
   enabled: false
+  ingress:
+    className: traefik
+    # Same as ingress.ipAllowlist (Traefik ipAllowList Middleware or ingress-nginx annotation)
+    ipAllowlist: []
+    # Traefik only, same as ingress.middlewares
+    middlewares: []
+  nodeSelector: {}
   postgresql:
     enabled: false
   acme:

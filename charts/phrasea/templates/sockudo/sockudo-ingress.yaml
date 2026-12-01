@@ -21,7 +21,7 @@ metadata:
   {{- with $.Values.sockudo.ingress.extraLabels }}
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with include "ingress.annotations" (dict "_" $ "annotations" $.Values.sockudo.ingress.annotations) }}
+  {{- with include "ingress.annotations" (dict "_" $ "name" "sockudo" "ingress" $.Values.sockudo.ingress) }}
   {{- . | nindent 2 }}
   {{- end }}
 spec:
@@ -37,6 +37,7 @@ spec:
   tls:
 {{ toYaml . | indent 4 }}
 {{- end }}
+{{- include "ingress.ipAllowlistMiddleware" (dict "_" $ "name" "sockudo" "ingress" $.Values.sockudo.ingress) }}
 {{- $traefik := eq ($.Values.ingress.className | default "") "traefik" }}
 {{- if $traefik }}
 ---
@@ -77,7 +78,7 @@ metadata:
   {{- if $traefik }}
   {{- $deny = dict "traefik.ingress.kubernetes.io/router.middlewares" (printf "%s-sockudo-internal-paths-deny@kubernetescrd" $.Release.Namespace) }}
   {{- end }}
-  {{- include "ingress.annotations" (dict "_" $ "annotations" $deny) | nindent 2 }}
+  {{- include "ingress.annotations" (dict "_" $ "name" "sockudo-internal-paths" "ingress" (dict "annotations" $deny "ipAllowlist" (dict "enabled" false))) | nindent 2 }}
 spec:
 {{- with include "ingress.className" $ }}
   {{- . | nindent 2 }}
@@ -98,5 +99,69 @@ spec:
 {{- with $tls }}
   tls:
 {{ toYaml . | indent 4 }}
+{{- end }}
+{{- end }}
+{{- if and $.Values.stack.running $.Values.sockudo.enabled $.Values.sockudo.ingress.enabled $.Values.sockudo.usage.ipAllowlist }}
+{{- /* Only the usage allowlist applies: neither ingress.ipAllowlist nor ingress.middlewares */}}
+{{- $usageList := $.Values.sockudo.usage.ipAllowlist | uniq | join "," }}
+{{- $traefik := eq ($.Values.ingress.className | default "") "traefik" }}
+---
+# /usage published on a dedicated host, restricted to sockudo.usage.ipAllowlist (a host of its
+# own: ingress-nginx rejects two Ingresses declaring the same host and path).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sockudo-usage
+  labels:
+    app: phrasea
+    tier: sockudo
+  {{- with $.Values.sockudo.ingress.extraLabels }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  annotations:
+  {{- if $traefik }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ $.Release.Namespace }}-sockudo-usage-ip-allowlist@kubernetescrd
+  {{- else }}
+    nginx.ingress.kubernetes.io/whitelist-source-range: {{ $usageList | quote }}
+  {{- end }}
+spec:
+{{- with include "ingress.className" $ }}
+  {{- . | nindent 2 }}
+{{- end }}
+  rules:
+    - host: {{ tpl $.Values.sockudo.usage.host $ | quote }}
+      http:
+        paths:
+          - path: /usage
+            pathType: Prefix
+            backend:
+              service:
+                name: sockudo
+                port:
+                  number: 80
+{{- if $.Values.sockudo.usage.tls }}
+  tls:
+{{ toYaml $.Values.sockudo.usage.tls | indent 4 }}
+{{- else if $.Values.ingress.tls.wildcard.enabled }}
+  tls:
+    - hosts:
+        - {{ tpl $.Values.sockudo.usage.host $ | quote }}
+      secretName: {{ include "secretRef.ingress.tls.wildcard" $ }}
+{{- end }}
+{{- if $traefik }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: sockudo-usage-ip-allowlist
+  labels:
+    app: phrasea
+    tier: sockudo
+spec:
+  ipAllowList:
+    sourceRange:
+    {{- range splitList "," $usageList }}
+      - {{ . | quote }}
+    {{- end }}
 {{- end }}
 {{- end }}

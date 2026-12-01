@@ -1,7 +1,7 @@
 {{- $ranges := include "security.adminAllowedSourceRanges" $ | fromJsonArray }}
 {{- if and $.Values.stack.running $ranges (eq ($.Values.ingress.className | default "") "traefik") }}
 # Restricts the admin consoles to security.adminAllowedSourceRanges: attached by
-# "ingress.adminAnnotations" to the Ingresses of the MinIO console, Mailpit and the Keycloak
+# "ingress.annotations" ("admin" true) to the Ingresses of the MinIO console, Mailpit and the Keycloak
 # master realm.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware

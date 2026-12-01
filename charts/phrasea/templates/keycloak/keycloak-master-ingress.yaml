@@ -23,7 +23,8 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: keycloak-master
-{{- with include "ingress.adminAnnotations" (dict "_" $ "annotations" .ingress.annotations) }}
+{{- /* "keycloak-ingress": the IP allowlist Middleware of keycloak-ingress, rendered along with it */}}
+{{- with include "ingress.annotations" (dict "_" $ "name" "keycloak-ingress" "ingress" .ingress "admin" true) }}
   {{- . | nindent 2 }}
 {{- end }}
 {{- with .ingress.extraLabels }}

@@ -20,6 +20,9 @@ spec:
         {{- include "phrasea.podLabels" (dict "ctx" $ "role" "postgresql") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
+      {{- if $.Values.nodeSelector }}
+      nodeSelector: {{ toYaml $.Values.nodeSelector | nindent 8 }}
+      {{- end }}
       volumes:
       - name: data
       {{- if .persistence.enabled }}

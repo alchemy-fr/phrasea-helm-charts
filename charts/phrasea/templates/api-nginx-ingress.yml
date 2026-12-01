@@ -21,7 +21,7 @@ apiVersion: {{ template "ingress.apiVersion" $ }}
 kind: Ingress
 metadata:
   name: {{ $appName }}-api-ingress
-{{- with include "ingress.annotations" (dict "_" $ "annotations" .ingress.annotations) }}
+{{- with include "ingress.annotations" (dict "_" $ "name" (printf "%s-api-ingress" $appName) "ingress" .ingress) }}
   {{- . | nindent 2 }}
 {{- end }}
 {{- if .ingress.extraLabels }}
@@ -41,6 +41,7 @@ spec:
   tls:
 {{ toYaml . | indent 2 }}
 {{- end }}
+{{- include "ingress.ipAllowlistMiddleware" (dict "_" $ "name" (printf "%s-api-ingress" $appName) "ingress" .ingress) }}
 ---
 {{- if eq $appName "expose" }}
 {{- $traefik := eq ($.Values.ingress.className | default "") "traefik" }}
@@ -82,7 +83,7 @@ metadata:
   {{- if $traefik }}
   {{- $deny = dict "traefik.ingress.kubernetes.io/router.middlewares" (printf "%s-expose-api-internal-paths-deny@kubernetescrd" $.Release.Namespace) }}
   {{- end }}
-  {{- include "ingress.annotations" (dict "_" $ "annotations" $deny) | nindent 2 }}
+  {{- include "ingress.annotations" (dict "_" $ "name" "expose-api-internal-paths" "ingress" (dict "annotations" $deny "ipAllowlist" (dict "enabled" false))) | nindent 2 }}
 spec:
 {{- with include "ingress.className" $ }}
   {{- . | nindent 2 }}

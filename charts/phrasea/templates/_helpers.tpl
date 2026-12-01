@@ -400,15 +400,14 @@ networking.k8s.io/v1beta1
 {{- end -}}
 
 {{/*
-Annotations of an Ingress: the global ingress.annotations merged with the Ingress own
-annotations, which take precedence. Usage:
-include "ingress.annotations" (dict "_" $ "annotations" .ingress.annotations)
+Effective IP allowlist of an Ingress, comma separated: ingress.ipAllowlist + <ingress>.ipAllowlist.extra.
+Empty (no restriction) when both are empty or when <ingress>.ipAllowlist.enabled is false.
+Usage: include "ingress.ipAllowlist" (dict "_" $ "ingress" .ingress)
 */}}
-{{- define "ingress.annotations" -}}
-{{- $annotations := merge (deepCopy (.annotations | default dict)) (deepCopy (._.Values.ingress.annotations | default dict)) -}}
-{{- with $annotations -}}
-annotations:
-{{ toYaml . | indent 2 }}
+{{- define "ingress.ipAllowlist" -}}
+{{- $cfg := .ingress.ipAllowlist | default dict -}}
+{{- if or (not (hasKey $cfg "enabled")) $cfg.enabled -}}
+{{- concat (._.Values.ingress.ipAllowlist | default list) ($cfg.extra | default list) | uniq | join "," -}}
 {{- end -}}
 {{- end -}}
 
@@ -427,31 +426,83 @@ Usage: include "security.adminAllowedSourceRanges" $ | fromJsonArray
 {{- end -}}
 
 {{/*
-Annotations of an Ingress of an admin console (MinIO console, Mailpit, Keycloak master realm),
-as "ingress.annotations", restricted to security.adminAllowedSourceRanges when set:
-- with Traefik, the admin-allowed-source-ranges Middleware comes first in the router middlewares
-  of the Ingress (own ones, else global ones);
-- otherwise, the ingress-nginx allowlist annotation, unless the Ingress own annotations already
-  have an allowlist (allowlist-source-range or its whitelist-source-range alias).
-Usage: include "ingress.adminAnnotations" (dict "_" $ "annotations" .ingress.annotations)
+Annotations of an Ingress: the global ingress.annotations merged with the Ingress own
+annotations, which take precedence, plus the IP allowlist and, for the Ingresses of an admin
+console ("admin" true: MinIO console, Mailpit, Keycloak master realm), the
+security.adminAllowedSourceRanges restriction:
+- traefik: a single router.middlewares annotation chaining, in order, the
+  admin-allowed-source-ranges Middleware, the IP allowlist Middleware, ingress.middlewares, the
+  given middlewares and the router.middlewares annotation set in the values;
+- other classes: for an admin console, the ingress-nginx allowlist-source-range annotation with
+  the admin ranges, in place of any global allowlist (ingress-nginx takes a single one), unless
+  the Ingress own annotations have an allowlist (allowlist-source-range or its
+  whitelist-source-range alias); otherwise the whitelist-source-range annotation with the IP
+  allowlist, unless the annotations already have it.
+Usage: include "ingress.annotations" (dict "_" $ "name" "<ingress name>" "ingress" .ingress ["middlewares" (list ...)] ["admin" true])
 */}}
-{{- define "ingress.adminAnnotations" -}}
+{{- define "ingress.annotations" -}}
 {{- $root := ._ -}}
-{{- $annotations := deepCopy (.annotations | default dict) -}}
-{{- $ranges := include "security.adminAllowedSourceRanges" $root | fromJsonArray -}}
-{{- if $ranges -}}
+{{- $own := .ingress.annotations | default dict -}}
+{{- $annotations := merge (deepCopy $own) (deepCopy ($root.Values.ingress.annotations | default dict)) -}}
+{{- $allowlist := include "ingress.ipAllowlist" . -}}
+{{- $adminRanges := list -}}
+{{- if .admin -}}
+  {{- $adminRanges = include "security.adminAllowedSourceRanges" $root | fromJsonArray -}}
+{{- end -}}
+{{- $restricted := $allowlist -}}
 {{- if eq ($root.Values.ingress.className | default "") "traefik" -}}
-  {{- $key := "traefik.ingress.kubernetes.io/router.middlewares" -}}
-  {{- $chain := list (printf "%s-admin-allowed-source-ranges@kubernetescrd" $root.Release.Namespace) -}}
-  {{- with get $annotations $key | default (get ($root.Values.ingress.annotations | default dict) $key) -}}
-  {{- $chain = append $chain . -}}
+  {{- $middlewares := list -}}
+  {{- if $adminRanges -}}
+    {{- $restricted = true -}}
+    {{- $middlewares = append $middlewares (printf "%s-admin-allowed-source-ranges@kubernetescrd" $root.Release.Namespace) -}}
   {{- end -}}
-  {{- $_ := set $annotations $key (join "," $chain) -}}
-{{- else if not (or (hasKey $annotations "nginx.ingress.kubernetes.io/allowlist-source-range") (hasKey $annotations "nginx.ingress.kubernetes.io/whitelist-source-range")) -}}
-  {{- $_ := set $annotations "nginx.ingress.kubernetes.io/allowlist-source-range" (join "," $ranges) -}}
+  {{- if $allowlist -}}
+    {{- $middlewares = append $middlewares (printf "%s-%s-ip-allowlist@kubernetescrd" $root.Release.Namespace .name) -}}
+  {{- end -}}
+  {{- $middlewares = concat $middlewares ($root.Values.ingress.middlewares | default list) (.middlewares | default list) -}}
+  {{- with get $annotations "traefik.ingress.kubernetes.io/router.middlewares" -}}
+    {{- $middlewares = append $middlewares . -}}
+  {{- end -}}
+  {{- if $middlewares -}}
+    {{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.middlewares" ($middlewares | uniq | join ",") -}}
+  {{- end -}}
+{{- else if and $adminRanges (not (or (hasKey $own "nginx.ingress.kubernetes.io/allowlist-source-range") (hasKey $own "nginx.ingress.kubernetes.io/whitelist-source-range"))) -}}
+  {{- $restricted = true -}}
+  {{- $_ := unset $annotations "nginx.ingress.kubernetes.io/whitelist-source-range" -}}
+  {{- $_ := set $annotations "nginx.ingress.kubernetes.io/allowlist-source-range" (join "," $adminRanges) -}}
+{{- else if and $allowlist (not (or (hasKey $annotations "nginx.ingress.kubernetes.io/allowlist-source-range") (hasKey $annotations "nginx.ingress.kubernetes.io/whitelist-source-range"))) -}}
+  {{- $_ := set $annotations "nginx.ingress.kubernetes.io/whitelist-source-range" $allowlist -}}
+{{- end -}}
+{{- if $restricted -}}
+  {{- /* HTTP-01 challenges must reach cert-manager unfiltered: its solver gets an Ingress of its own */ -}}
+  {{- $_ := set $annotations "acme.cert-manager.io/http01-edit-in-place" "false" -}}
+{{- end -}}
+{{- with $annotations -}}
+annotations:
+{{ toYaml . | indent 2 }}
 {{- end -}}
 {{- end -}}
-{{- include "ingress.annotations" (dict "_" $root "annotations" $annotations) -}}
+
+{{/*
+Traefik Middleware restricting an Ingress to its IP allowlist (see "ingress.ipAllowlist"),
+rendered as an extra YAML document. Nothing with another class or without restriction.
+Usage: include "ingress.ipAllowlistMiddleware" (dict "_" $ "name" "<ingress name>" "ingress" .ingress)
+*/}}
+{{- define "ingress.ipAllowlistMiddleware" -}}
+{{- $allowlist := include "ingress.ipAllowlist" . -}}
+{{- if and $allowlist (eq (._.Values.ingress.className | default "") "traefik") }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ .name }}-ip-allowlist
+spec:
+  ipAllowList:
+    sourceRange:
+    {{- range splitList "," $allowlist }}
+      - {{ . | quote }}
+    {{- end }}
+{{- end }}
 {{- end -}}
 
 {{/*
