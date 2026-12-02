@@ -1,0 +1,16 @@
+suite: API nginx Deployments
+templates:
+  - api-nginx-deployment.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: gives each API nginx the trusted proxies of PHP, for the client IP of the access log
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXIES
+            valueFrom:
+              configMapKeyRef:
+                name: php-config
+                key: TRUSTED_PROXIES
