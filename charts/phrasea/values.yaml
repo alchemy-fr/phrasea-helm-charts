@@ -1194,6 +1194,9 @@ elasticsearch:
     enabled: true
     # __SET_ME__ Password of the "elastic" superuser, only used by the readiness probe and the elasticsearch-setup Job.
     # Never leave it empty: the subchart would generate a new one at each upgrade.
+    # Elasticsearch reads it when it starts: a new password only applies after a restart of the StatefulSet (the Secret
+    # is referenced, not copied, so changing it does not restart the pods). Restart it along with the change, e.g. with
+    # a podAnnotations entry holding a hash of the password; until then the elasticsearch-setup Job gets HTTP 401.
     password: '__CHANGE_ME_RqedMZRDy8aNskdj6N'
   extraEnvs:
     - name: xpack.security.enabled
