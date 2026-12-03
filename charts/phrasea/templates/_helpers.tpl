@@ -28,16 +28,132 @@ Usage: {{ include "ps.resourceQuota" (dict "local" .resourceQuota "global" $.Val
 {{- .Values.nameOverride | default "ps" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{/*
+Labels that select the pods of the chart by release, network role and application, added to
+the pod template labels only: a Deployment or StatefulSet selector is immutable, changing it
+would break the upgrade of an existing release.
+role: php, nginx, client, indexer, job, or the name of the component (keycloak, redis...).
+app: the application (databox, expose, uploader) the pod belongs to, if any.
+Usage: {{ include "phrasea.podLabels" (dict "ctx" $ "role" "php" "app" $appName) | nindent 8 }}
+*/}}
+{{- define "phrasea.podLabels" -}}
+app.kubernetes.io/instance: {{ .ctx.Release.Name | quote }}
+app.kubernetes.io/part-of: phrasea
+phrasea.alchemy.fr/role: {{ required "Missing role of phrasea.podLabels" .role | quote }}
+{{- with .app }}
+phrasea.alchemy.fr/app: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
+{{/*
+NetworkPolicyPeer list (one peer) built from the namespaceSelector and/or podSelector of a value: both
+in the same peer, so a pod must match both. An empty selector ({}) is kept: it matches every namespace
+or pod, whereas a missing namespaceSelector restricts the peer to the namespace of the release.
+Usage: {{ include "phrasea.np.selectorPeer" (dict "selectors" $.Values.networkPolicy.dns "name" "networkPolicy.dns") }}
+*/}}
+{{- define "phrasea.np.selectorPeer" -}}
+{{- $peer := dict -}}
+{{- range $key := list "namespaceSelector" "podSelector" -}}
+{{- $selector := index ($.selectors | default dict) $key -}}
+{{- if not (kindIs "invalid" $selector) -}}
+{{- $_ := set $peer $key $selector -}}
+{{- end -}}
+{{- end -}}
+{{- if not $peer -}}
+{{- fail (printf "%s needs a namespaceSelector and/or a podSelector" .name) -}}
+{{- end -}}
+{{- list $peer | toYaml -}}
+{{- end -}}
+
+{{/*
+NetworkPolicyPeer list of the ingress controller pods (networkPolicy.ingressController).
+*/}}
+{{- define "phrasea.np.ingressControllerPeer" -}}
+{{- include "phrasea.np.selectorPeer" (dict "selectors" .Values.networkPolicy.ingressController "name" "networkPolicy.ingressController") -}}
+{{- end -}}
+
+{{/*
+NetworkPolicyPeer list of the pods of the release with a role (phrasea.podLabels), optionally of one
+application and/or one tier.
+Usage: {{ include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databox") | nindent 4 }}
+*/}}
+{{- define "phrasea.np.rolePeer" -}}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .ctx.Release.Name | quote }}
+      phrasea.alchemy.fr/role: {{ required "Missing role of phrasea.np.rolePeer" .role | quote }}
+      {{- with .app }}
+      phrasea.alchemy.fr/app: {{ . | quote }}
+      {{- end }}
+      {{- with .tier }}
+      tier: {{ . | quote }}
+      {{- end }}
+{{- end -}}
+
+{{/*
+spec.podSelector of a NetworkPolicy: the pods of one tier of the release.
+Usage: {{ include "phrasea.np.podSelector" (dict "ctx" $ "tier" "keycloak") | nindent 2 }}
+*/}}
+{{- define "phrasea.np.podSelector" -}}
+podSelector:
+  matchLabels:
+    app.kubernetes.io/instance: {{ .ctx.Release.Name | quote }}
+    tier: {{ .tier | quote }}
+{{- end -}}
+
+{{/*
+Egress rule to the cluster DNS (networkPolicy.dns), UDP and TCP.
+*/}}
+{{- define "phrasea.np.dnsEgress" -}}
+- to:
+    {{- include "phrasea.np.selectorPeer" (dict "selectors" .Values.networkPolicy.dns "name" "networkPolicy.dns") | nindent 4 }}
+  ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+{{- end -}}
+
+{{/*
+spec.policyTypes of the NetworkPolicy of a data store: its ingress, and its egress too when
+networkPolicy.restrictDataStoresEgress is set (its egress rules then follow).
+*/}}
+{{- define "phrasea.np.dataStorePolicyTypes" -}}
+policyTypes:
+  - Ingress
+  {{- if .Values.networkPolicy.restrictDataStoresEgress }}
+  - Egress
+  {{- end }}
+{{- end -}}
+
+{{/*
+elasticsearch.uname of the Elasticsearch sub-chart: the "app" label of its pods and the prefix of its
+resource names (<uname>-credentials...).
+*/}}
+{{- define "phrasea.elasticsearch.uname" -}}
+{{- with .Values.elasticsearch -}}
+{{- if .fullnameOverride -}}
+{{- .fullnameOverride -}}
+{{- else -}}
+{{- printf "%s-%s" (.nameOverride | default .clusterName) .nodeGroup -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Pull secrets of the Phrasea pods: the static image.pullSecret and/or the
+private ECR Secret kept up to date by the ecrTokenRefresher CronJob.
+*/}}
 {{- define "imagePullSecrets" }}
-{{- if .Values.image.pullSecret.enabled }}
+{{- if or .Values.image.pullSecret.enabled .Values.ecrTokenRefresher.enabled }}
 imagePullSecrets:
+{{- if .Values.image.pullSecret.enabled }}
 - name: {{ .Values.image.pullSecret.name }}
 {{- end }}
+{{- if .Values.ecrTokenRefresher.enabled }}
+- name: {{ .Values.ecrTokenRefresher.secretName }}
 {{- end }}
-
-{{- define "secretRef.adminOAuthClient" }}
-- secretRef:
-    name: {{ .Values.params.adminOAuthClient.externalSecretName | default (printf "%s-admin-oauth-client-secret" .Release.Name) }}
+{{- end }}
 {{- end }}
 
 {{- define "secretName.rabbitmq" -}}
@@ -45,6 +161,12 @@ imagePullSecrets:
 {{- end }}
 {{- define "secretName.postgresql" -}}
 {{- .Values.postgresql.externalSecretName | default "postgresql-secret" -}}
+{{- end }}
+{{- define "secretName.sockudo" -}}
+{{- .Values.sockudo.externalSecretName | default "sockudo" -}}
+{{- end }}
+{{- define "secretName.elasticsearch" -}}
+{{- .Values.elasticsearch.externalSecretName | default "databox-elasticsearch" -}}
 {{- end }}
 {{- define "secretName.mailer" -}}
 {{- .Values.mailer.externalSecretName | default "mailer" -}}
@@ -59,6 +181,21 @@ imagePullSecrets:
 {{- else -}}
 gateway-tls
 {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Sockudo server side endpoint for PHP services (overrides the public SOCKUDO_HOST of the sockudo/urls-config ConfigMaps).
+Included by envRef.phpApp, so every PHP pod gets it.
+*/}}
+{{- define "envRef.sockudo" }}
+{{- if and .Values.sockudo.enabled .Values.sockudo.serverSide.internal }}
+- name: SOCKUDO_HOST
+  value: {{ .Values.sockudo.serverSide.host | quote }}
+- name: SOCKUDO_PORT
+  value: {{ .Values.sockudo.serverSide.port | quote }}
+- name: SOCKUDO_SCHEME
+  value: {{ .Values.sockudo.serverSide.scheme | quote }}
 {{- end }}
 {{- end }}
 
@@ -92,6 +229,46 @@ gateway-tls
     name: {{ include "secretName.mailer" . }}
 {{- end }}
 
+{{/*
+envFrom shared by the long running PHP services of an app (API, worker, scheduler).
+Usage: {{ include "envFrom.phpService" (dict "app" $appName "ctx" . "glob" $ "worker" true) }}
+*/}}
+{{- define "envFrom.phpService" }}
+{{- $appName := .app }}
+{{- $ctx := .ctx }}
+{{- $glob := .glob }}
+{{- if $ctx.adminOAuthClient }}
+- secretRef:
+    name: {{ $ctx.adminOAuthClient.externalSecretName | default (printf "%s-admin-oauth-client-secret" $appName) }}
+{{- end }}
+{{- if eq "databox" $appName }}
+- secretRef:
+    name: {{ $appName }}-secrets
+- secretRef:
+    name: {{ include "secretName.elasticsearch" $glob }}
+{{- if .worker }}
+- secretRef:
+    name: {{ $appName }}-worker-secrets
+{{- end }}
+- configMapRef:
+    name: imagemagick-policies
+{{- end }}
+- configMapRef:
+    name: {{ $appName }}-api-config
+{{- if $glob.Values.sockudo.enabled }}
+- configMapRef:
+    name: sockudo
+- secretRef:
+    name: {{ include "secretName.sockudo" $glob }}
+{{- end }}
+{{- if $glob.Values.matomo.enabled }}
+- configMapRef:
+    name: matomo
+- secretRef:
+    name: matomo
+{{- end }}
+{{- end }}
+
 {{- define "envRef.phpApp" }}
 {{- $appName := .app }}
 {{- $ctx := .ctx }}
@@ -114,6 +291,13 @@ gateway-tls
 {{- end }}
 {{- end }}
 {{- end }}
+{{- if $ctx.enabled }}
+- name: APP_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ctx.appSecret.externalSecretName | default (printf "%s-app-secret" $appName) }}
+      key: APP_SECRET
+{{- end }}
 {{- if $ctx.rabbitmq }}
 - name: RABBITMQ_VHOST
   value: {{ $ctx.rabbitmq.vhost | quote }}
@@ -124,6 +308,7 @@ gateway-tls
 - name: DB_NAME
   value: {{ $ctx.database.name | quote }}
 {{- end }}
+{{- include "envRef.sockudo" $glob }}
 {{- end }}
 
 {{- define "app.s3Storage.configMap" }}
@@ -132,22 +317,25 @@ gateway-tls
 {{- $appName := .app }}
 {{- $appConfig := index $glob.Values $appName }}
 S3_ENDPOINT: {{ tpl $ctx.s3Storage.endpoint $glob | quote }}
-S3_REGION: {{ $ctx.s3Storage.region | default "eu-west-3" | quote }}
-S3_USE_PATH_STYLE_ENDPOINT: {{ (or $ctx.s3Storage.usePathStyleEndpoint $glob.Values.minio.enabled) | default false | quote }}
+S3_REGION: {{ required (printf "Missing %s.api.config.s3Storage.region" $appName) $ctx.s3Storage.region | quote }}
+S3_USE_PATH_STYLE_ENDPOINT: {{ or $ctx.s3Storage.usePathStyleEndpoint $glob.Values.minio.enabled | quote }}
 S3_BUCKET_NAME: {{ $ctx.s3Storage.bucketName | quote }}
 S3_PATH_PREFIX: {{ $ctx.s3Storage.pathPrefix | quote }}
-S3_MULTIPART_MIN_CHUNK_SIZE: {{ $appConfig.s3MultipartMinChunkSize | default "20971520" | quote }}
-S3_MULTIPART_MAX_CHUNK_SIZE: {{ $appConfig.s3MultipartMaxChunkSize | default "5368709120" | quote }}
-S3_MULTIPART_MAX_PART_NUMBER: {{ $appConfig.s3MultipartMaxPartNumber | default "10000" | quote }}
-S3_MAX_OBJECT_SIZE: {{ $appConfig.s3MaxObjectSize | default "52776558133248" | quote }}
+S3_MULTIPART_MIN_CHUNK_SIZE: {{ $appConfig.s3MultipartMinChunkSize | quote }}
+S3_MULTIPART_MAX_CHUNK_SIZE: {{ $appConfig.s3MultipartMaxChunkSize | quote }}
+S3_MULTIPART_MAX_PART_NUMBER: {{ $appConfig.s3MultipartMaxPartNumber | quote }}
+S3_MAX_OBJECT_SIZE: {{ $appConfig.s3MaxObjectSize | quote }}
+MULTIPART_UPLOAD_RATE_LIMIT: {{ $appConfig.multipartUploadRateLimit | quote }}
+MULTIPART_UPLOAD_MAX_PENDING: {{ $appConfig.multipartUploadMaxPending | quote }}
 {{- end }}
 
 {{- define "app.cloudFront.configMap" }}
+{{- $appName := .app }}
 {{- $ctx := .ctx }}
 {{- $glob := .glob }}
 {{- if $ctx.cloudFront.url }}
 CLOUD_FRONT_URL: {{ tpl $ctx.cloudFront.url $glob | quote }}
-CLOUD_FRONT_REGION: {{ $ctx.cloudFront.region | default "eu-west-3" | quote }}
+CLOUD_FRONT_REGION: {{ required (printf "Missing %s.api.config.cloudFront.region" $appName) $ctx.cloudFront.region | quote }}
 CLOUD_FRONT_PRIVATE_KEY: {{ $ctx.cloudFront.privateKey | quote }}
 CLOUD_FRONT_KEY_PAIR_ID: {{ $ctx.cloudFront.keyPairId | quote }}
 CLOUD_FRONT_TTL: {{ $ctx.cloudFront.ttl | quote }}
@@ -164,22 +352,30 @@ AUTO_CONNECT_IDP: {{ $glob.Values.keycloak.autoConnectIdP | quote }}
 {{- end }}
 {{- $sentry := $glob.Values.sentry | default dict }}
 {{- $sentryFrontend := get $sentry "frontend" | default dict }}
-{{- $sentryFrontendEnabled := get $sentryFrontend "enabled" }}
+{{- $sentryFrontendEnabled := index $sentryFrontend "enabled" }}
 {{- if eq $sentryFrontendEnabled nil }}
 {{- $sentryFrontendEnabled = (get $sentry "enabled" | default false) }}
 {{- end }}
-{{- $sentryFrontendDsn := get $sentryFrontend "clientDsn" }}
+{{- $sentryFrontendDsn := index $sentryFrontend "clientDsn" }}
 {{- if eq $sentryFrontendDsn nil }}
 {{- $sentryFrontendDsn = (get $sentry "clientDsn") }}
 {{- end }}
 {{- if $sentryFrontendEnabled }}
 SENTRY_DSN: {{ required "Missing sentry frontend DSN (sentry.frontend.clientDsn or sentry.clientDsn)" $sentryFrontendDsn | quote }}
 SENTRY_ENVIRONMENT: {{ required "Missing sentry environment (sentry.environment)" (get $sentry "environment") | quote }}
+SENTRY_TUNNEL_RATE_LIMIT_PER_IP: {{ get $sentryFrontend "tunnelRateLimitPerIp" | quote }}
+SENTRY_TUNNEL_RATE_LIMIT_GLOBAL: {{ get $sentryFrontend "tunnelRateLimitGlobal" | quote }}
 {{- end }}
 {{- if $glob.Values.matomo.enabled }}
 MATOMO_URL: {{ required "Missing matomo.baseUrl" $glob.Values.matomo.baseUrl | quote }}
 MATOMO_SITE_ID: {{ required "Missing matomo.siteId" $glob.Values.matomo.siteId | quote }}
+MATOMO_MEDIA_PLUGIN_ENABLED: {{ $glob.Values.matomo.mediaPluginEnabled | quote }}
+MATOMO_DISABLE_COOKIES: {{ $glob.Values.matomo.disableCookies | ternary "1" "0" | quote }}
+MATOMO_COOKIE_CONSENT: {{ $glob.Values.matomo.cookieConsent | ternary "1" "0" | quote }}
 {{- end }}
+ALLOW_INDEXING: {{ $ctx.client.allowIndexing | quote }}
+CSP_REPORT_ONLY: {{ $glob.Values.security.csp.reportOnly | quote }}
+CSP_EXTRA_SOURCES: {{ $glob.Values.security.csp.extraSources | quote }}
 {{- if $ctx.client }}
 {{- if $ctx.client.csp }}
 ALLOWED_FRAME_ANCESTORS: {{ $ctx.client.csp.allowedFrameAncestors | quote }}
@@ -187,11 +383,135 @@ ALLOWED_FRAME_ANCESTORS: {{ $ctx.client.csp.allowedFrameAncestors | quote }}
 {{- end }}
 {{- end }}
 
+{{/*
+Allowed file types of an app: its own allowedFileTypes, else the shared storage.allowedFileTypes.
+Usage: {{ include "app.allowedFileTypes" (dict "app" $.Values.databox "glob" $) }}
+*/}}
+{{- define "app.allowedFileTypes" -}}
+{{- .app.allowedFileTypes | default .glob.Values.storage.allowedFileTypes -}}
+{{- end -}}
+
 {{- define "ingress.apiVersion" -}}
 {{- if .Capabilities.APIVersions.Has "networking.k8s.io/v1/Ingress" -}}
 networking.k8s.io/v1
 {{- else -}}
 networking.k8s.io/v1beta1
+{{- end -}}
+{{- end -}}
+
+{{/*
+Effective IP allowlist of an Ingress, comma separated: ingress.ipAllowlist + <ingress>.ipAllowlist.extra.
+Empty (no restriction) when both are empty or when <ingress>.ipAllowlist.enabled is false.
+Usage: include "ingress.ipAllowlist" (dict "_" $ "ingress" .ingress)
+*/}}
+{{- define "ingress.ipAllowlist" -}}
+{{- $cfg := .ingress.ipAllowlist | default dict -}}
+{{- if or (not (hasKey $cfg "enabled")) $cfg.enabled -}}
+{{- concat (._.Values.ingress.ipAllowlist | default list) ($cfg.extra | default list) | uniq | join "," -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+security.adminAllowedSourceRanges as a list of CIDRs, empty when unset.
+Usage: include "security.adminAllowedSourceRanges" $ | fromJsonArray
+*/}}
+{{- define "security.adminAllowedSourceRanges" -}}
+{{- $ranges := list -}}
+{{- range splitList "," (.Values.security.adminAllowedSourceRanges | default "") -}}
+{{- with trim . -}}
+{{- $ranges = append $ranges . -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $ranges -}}
+{{- end -}}
+
+{{/*
+Annotations of an Ingress: the global ingress.annotations merged with the Ingress own
+annotations, which take precedence, plus the IP allowlist and, for the Ingresses of an admin
+console ("admin" true: MinIO console, Mailpit, Keycloak master realm), the
+security.adminAllowedSourceRanges restriction:
+- traefik: a single router.middlewares annotation chaining, in order, the
+  admin-allowed-source-ranges Middleware, the IP allowlist Middleware, ingress.middlewares, the
+  given middlewares and the router.middlewares annotation set in the values;
+- other classes: for an admin console, the ingress-nginx allowlist-source-range annotation with
+  the admin ranges, in place of any global allowlist (ingress-nginx takes a single one), unless
+  the Ingress own annotations have an allowlist (allowlist-source-range or its
+  whitelist-source-range alias); otherwise the whitelist-source-range annotation with the IP
+  allowlist, unless the annotations already have it.
+Usage: include "ingress.annotations" (dict "_" $ "name" "<ingress name>" "ingress" .ingress ["middlewares" (list ...)] ["admin" true])
+*/}}
+{{- define "ingress.annotations" -}}
+{{- $root := ._ -}}
+{{- $own := .ingress.annotations | default dict -}}
+{{- $annotations := merge (deepCopy $own) (deepCopy ($root.Values.ingress.annotations | default dict)) -}}
+{{- $allowlist := include "ingress.ipAllowlist" . -}}
+{{- $adminRanges := list -}}
+{{- if .admin -}}
+  {{- $adminRanges = include "security.adminAllowedSourceRanges" $root | fromJsonArray -}}
+{{- end -}}
+{{- $restricted := $allowlist -}}
+{{- if eq ($root.Values.ingress.className | default "") "traefik" -}}
+  {{- $middlewares := list -}}
+  {{- if $adminRanges -}}
+    {{- $restricted = true -}}
+    {{- $middlewares = append $middlewares (printf "%s-admin-allowed-source-ranges@kubernetescrd" $root.Release.Namespace) -}}
+  {{- end -}}
+  {{- if $allowlist -}}
+    {{- $middlewares = append $middlewares (printf "%s-%s-ip-allowlist@kubernetescrd" $root.Release.Namespace .name) -}}
+  {{- end -}}
+  {{- $middlewares = concat $middlewares ($root.Values.ingress.middlewares | default list) (.middlewares | default list) -}}
+  {{- with get $annotations "traefik.ingress.kubernetes.io/router.middlewares" -}}
+    {{- $middlewares = append $middlewares . -}}
+  {{- end -}}
+  {{- if $middlewares -}}
+    {{- $_ := set $annotations "traefik.ingress.kubernetes.io/router.middlewares" ($middlewares | uniq | join ",") -}}
+  {{- end -}}
+{{- else if and $adminRanges (not (or (hasKey $own "nginx.ingress.kubernetes.io/allowlist-source-range") (hasKey $own "nginx.ingress.kubernetes.io/whitelist-source-range"))) -}}
+  {{- $restricted = true -}}
+  {{- $_ := unset $annotations "nginx.ingress.kubernetes.io/whitelist-source-range" -}}
+  {{- $_ := set $annotations "nginx.ingress.kubernetes.io/allowlist-source-range" (join "," $adminRanges) -}}
+{{- else if and $allowlist (not (or (hasKey $annotations "nginx.ingress.kubernetes.io/allowlist-source-range") (hasKey $annotations "nginx.ingress.kubernetes.io/whitelist-source-range"))) -}}
+  {{- $_ := set $annotations "nginx.ingress.kubernetes.io/whitelist-source-range" $allowlist -}}
+{{- end -}}
+{{- if $restricted -}}
+  {{- /* HTTP-01 challenges must reach cert-manager unfiltered: its solver gets an Ingress of its own */ -}}
+  {{- $_ := set $annotations "acme.cert-manager.io/http01-edit-in-place" "false" -}}
+{{- end -}}
+{{- with $annotations -}}
+annotations:
+{{ toYaml . | indent 2 }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Traefik Middleware restricting an Ingress to its IP allowlist (see "ingress.ipAllowlist"),
+rendered as an extra YAML document. Nothing with another class or without restriction.
+Usage: include "ingress.ipAllowlistMiddleware" (dict "_" $ "name" "<ingress name>" "ingress" .ingress)
+*/}}
+{{- define "ingress.ipAllowlistMiddleware" -}}
+{{- $allowlist := include "ingress.ipAllowlist" . -}}
+{{- if and $allowlist (eq (._.Values.ingress.className | default "") "traefik") }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ .name }}-ip-allowlist
+spec:
+  ipAllowList:
+    sourceRange:
+    {{- range splitList "," $allowlist }}
+      - {{ . | quote }}
+    {{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+spec.ingressClassName of an Ingress, omitted when ingress.className is empty
+(the cluster default IngressClass then applies).
+*/}}
+{{- define "ingress.className" -}}
+{{- with .Values.ingress.className -}}
+ingressClassName: {{ . }}
 {{- end -}}
 {{- end -}}
 
@@ -221,9 +541,9 @@ env:
 - name: PHRASEA_DOMAIN
   value: {{ .Values.stack.domain | quote }}
 - name: VERIFY_SSL
-  value: {{ .Values.security.verifySsl | default true | quote }}
+  value: {{ .Values.security.verifySsl | quote }}
 - name: VERIFY_HOST
-  value: {{ .Values.security.verifyHost | default true | quote }}
+  value: {{ .Values.security.verifyHost | quote }}
 - name: AUTH_DB_NAME
   value: {{ .Values.auth.database.name | quote }}
 {{- range $key, $value := .Values.configurator.configure }}
@@ -235,7 +555,7 @@ env:
 - name: CONFIGURATOR_SERVICE_WAIT_TIMEOUT
   value: {{ .Values.configurator.serviceWaitTimeout | quote }}
 - name: KEYCLOAK_ADMIN_PASSWORD_IS_DEFINITIVE
-  value: {{ .Values.keycloak.defaultAdmin.passwordIsDefinitive | default false | quote }}
+  value: {{ .Values.keycloak.defaultAdmin.passwordIsDefinitive | quote }}
 - name: KC_REALM_HTML_DISPLAY_NAME
   value: {{ .Values.keycloak.realm.htmlDisplayName | quote }}
 - name: KC_REALM_SUPPORTED_LOCALES
@@ -287,23 +607,22 @@ env:
   value: {{ .Values.minio.internalBaseUrl | required "Missing minio.internalBaseUrl" | quote }}
 {{- end }}
 - name: S3_USE_PATH_STYLE_ENDPOINT
-  value: {{ .Values.configurator.s3.usePathStyleEndpoint | default false | quote }}
+  value: {{ .Values.configurator.s3.usePathStyleEndpoint | quote }}
+{{- $s3SecretName := .Values.configurator.s3.externalSecretKey | default "configurator-s3" }}
 - name: S3_ACCESS_KEY
-  value: {{ tpl .Values.configurator.s3.accessKey . | required "Missing configurator.s3.accessKey" | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $s3SecretName }}
+      key: {{ .Values.configurator.s3.externalSecretMapping.accessKey }}
 - name: S3_SECRET_KEY
-  value: {{ tpl .Values.configurator.s3.secretKey . | required "Missing configurator.s3.secretKey" | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $s3SecretName }}
+      key: {{ .Values.configurator.s3.externalSecretMapping.secretKey }}
 - name: S3_REGION
-  value: {{ .Values.configurator.s3.region | default "eu-west-3" | quote }}
+  value: {{ required "Missing configurator.s3.region" .Values.configurator.s3.region | quote }}
 - name: S3_PATH_PREFIX
   value: {{ .Values.configurator.s3.pathPrefix | default "" | quote }}
-- name: POSTGRES_HOST
-  value: {{ .Values.postgresql.host | required "Missing postgresql.host" | quote }}
-- name: POSTGRES_PORT
-  value: {{ .Values.postgresql.port | required "Missing postgresql.port" | quote }}
-- name: POSTGRES_USER
-  value: {{ .Values.postgresql.user | required "Missing postgresql.user" | quote }}
-- name: POSTGRES_PASSWORD
-  value: {{ .Values.postgresql.password | required "Missing postgresql.password" | quote }}
 - name: REPORT_DB_NAME
   value: {{ .Values.report.databaseName | required "Missing report.databaseName" | quote }}
 - name: KEYCLOAK_DB_NAME
@@ -318,12 +637,35 @@ env:
 - name: {{ upper $appName }}_S3_BUCKET_NAME
   value: {{ .api.config.s3Storage.bucketName | quote }}
 {{- if .adminOAuthClient }}
+{{- $oauthSecretName := .adminOAuthClient.externalSecretName | default (printf "%s-admin-oauth-client-secret" $appName) }}
 - name: {{ upper $appName }}_ADMIN_CLIENT_ID
-  value: {{ .adminOAuthClient.id | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $oauthSecretName }}
+      key: ADMIN_CLIENT_ID
 - name: {{ upper $appName }}_ADMIN_CLIENT_SECRET
-  value: {{ .adminOAuthClient.secret | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $oauthSecretName }}
+      key: ADMIN_CLIENT_SECRET
 {{- end }}
 {{- end }}
+{{- end }}
+{{- with .Values.databox.exposeIntegration.clientId }}
+- name: DATABOX_EXPOSE_INTEGRATION_CLIENT_ID
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.keycloak.defaultAdmin.email }}
+- name: DEFAULT_ADMIN_EMAIL
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.databox.indexer.bucketName }}
+- name: INDEXER_BUCKET_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.minio.notifyAmqpArn }}
+- name: MINIO_NOTIFY_AMQP_ARN
+  value: {{ . | quote }}
 {{- end }}
 {{- if .Values.databox.indexer.clientId }}
 - name: INDEXER_DATABOX_CLIENT_ID

@@ -1,0 +1,180 @@
+# Every optional feature enabled, to render the templates that the defaults leave out.
+stack:
+  name: ci
+  schedulerOffset: 30
+
+resourceQuota: false
+
+nodeSelector:
+  kubernetes.io/os: linux
+
+ingress:
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  tls:
+    wildcard:
+      enabled: true
+      crt: |
+        -----BEGIN CERTIFICATE-----
+        Y2VydGlmaWNhdGU=
+        -----END CERTIFICATE-----
+      key: |
+        -----BEGIN PRIVATE KEY-----
+        a2V5
+        -----END PRIVATE KEY-----
+
+security:
+  csp:
+    reportOnly: false
+    extraSources: "https://cdn.example.com"
+
+image:
+  pullSecret:
+    enabled: true
+    registry: registry.example.com
+    username: user
+    password: password
+    email: user@example.com
+
+ecrTokenRefresher:
+  enabled: true
+  registry: 123456789012.dkr.ecr.eu-west-3.amazonaws.com
+  awsAccessKeyId: access-key-id
+  awsSecretAccessKey: secret-access-key
+
+interactivePod:
+  enabled: true
+
+databox:
+  importFixtures: true
+  api:
+    config:
+      cloudFront:
+        url: https://cdn.example.com
+        privateKey: private-key
+        keyPairId: key-pair-id
+      phraseanet:
+        baseUrl: https://phraseanet.example.com
+        oauthToken: oauth-token
+  client:
+    logoSrc: https://cdn.example.com/logo.png
+    mapbox:
+      token: pk.token
+    ticketing:
+      enabled: true
+      jira:
+        url: https://jira.example.com
+        user: jira@example.com
+        apiToken: jira-api-token
+        projectKey: PS
+  worker:
+    priorities: "p1,p2"
+    extraDeployments:
+      - name: heavy
+        priorities: "heavy,heavy_low:2"
+        replicas: 2
+  indexer:
+    enabled: true
+    clientId: indexer
+    clientSecret: indexer-secret
+    bucketName: indexer
+    instances:
+      - name: watch-daemon
+        resourceType: deployment
+        argument: watch
+        location: source-a
+        stateStorage:
+          type: pvc
+          mountPath: /locks
+          size: 1Gi
+        podSecurityContext:
+          fsGroup: 1000
+        watchVolumeStorage:
+          enabled: true
+          type: pvc
+          mountPath: /fs-watch
+          readOnly: true
+          accessMode: ReadWriteMany
+          size: 1Gi
+        replicas: 1
+        config: |
+          {"locations": [{"name": "source-a", "type": "fs", "options": {}}]}
+        env:
+          DATABOX_VERIFY_SSL: "true"
+        envSecrets:
+          - secretName: indexer-credentials
+      - name: daily-index
+        resourceType: cronjob
+        argument: index
+        location: source-b
+        stateStorage:
+          type: emptyDir
+        schedule: "0 2 * * *"
+        config: |
+          {"locations": [{"name": "source-b", "type": "fs", "options": {}}]}
+      - name: manual-index
+        resourceType: job
+        argument: index
+        location: source-c
+        stateStorage:
+          type: pvc
+          existingClaim: indexer-state
+        config: |
+          {"locations": [{"name": "source-c", "type": "fs", "options": {}}]}
+
+expose:
+  importFixtures: true
+  client:
+    logoUrl: https://cdn.example.com/logo.png
+    disableIndexPage: true
+
+uploader:
+  importFixtures: true
+
+documentation:
+  enabled: true
+  image:
+    repository: alchemyfr/ps-documentation
+    tag: latest
+
+similarityEmbedder:
+  enabled: true
+
+faceRecognition:
+  enabled: true
+
+tika:
+  enabled: true
+
+matomo:
+  enabled: true
+  baseUrl: https://matomo.example.com
+  siteId: "1"
+  authToken: matomo-token
+  syncPhraseanet:
+    enabled: true
+
+mailpit:
+  enabled: true
+  persistence:
+    enabled: true
+
+newrelic:
+  enabled: true
+  licenceKey: licence-key
+
+sentry:
+  backend:
+    enabled: true
+    dsn: https://key@sentry.example.com/1
+  frontend:
+    enabled: true
+    clientDsn: https://key@sentry.example.com/2
+
+acme:
+  enabled: true
+  email: admin@example.com
+  provider: gandi
+  gandi:
+    personalAccessToken: gandi-token

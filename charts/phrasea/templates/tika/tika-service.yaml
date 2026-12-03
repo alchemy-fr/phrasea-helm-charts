@@ -1,0 +1,16 @@
+{{- with .Values.tika }}
+{{- if and $.Values.stack.running .enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: tika
+spec:
+  ports:
+    - name: http
+      port: 9998
+      targetPort: http
+  selector:
+    app: phrasea
+    tier: tika
+{{- end }}
+{{- end }}

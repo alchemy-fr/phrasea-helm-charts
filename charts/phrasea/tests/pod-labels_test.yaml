@@ -1,0 +1,91 @@
+suite: pod labels
+templates:
+  - api-php-deployment.yml
+  - setup-job.yaml
+  - keycloak/keycloak-deployment.yaml
+  - documentation/docs-deployment.yaml
+  - matomo/matomo-phraseanet-cronjob.yaml
+values:
+  - ../.dummy.values.yaml
+release:
+  name: my-release
+tests:
+  - it: labels the pods of an application with the release, the role and the application
+    template: api-php-deployment.yml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app: phrasea
+            tier: databox-api-php
+            app.kubernetes.io/instance: my-release
+            app.kubernetes.io/part-of: phrasea
+            phrasea.alchemy.fr/role: php
+            phrasea.alchemy.fr/app: databox
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app: phrasea
+            tier: databox-api-php
+
+  - it: labels the pods of the setup Jobs
+    template: setup-job.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app: phrasea
+            tier: expose-setup
+            app.kubernetes.io/instance: my-release
+            app.kubernetes.io/part-of: phrasea
+            phrasea.alchemy.fr/role: php
+            phrasea.alchemy.fr/app: expose
+
+  - it: labels the pods of a component with its name as role, without application
+    template: keycloak/keycloak-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app: phrasea
+            tier: keycloak
+            app.kubernetes.io/instance: my-release
+            app.kubernetes.io/part-of: phrasea
+            phrasea.alchemy.fr/role: keycloak
+
+  - it: keeps the selector label of the documentation pods
+    template: documentation/docs-deployment.yaml
+    set:
+      documentation.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app: phrasea-documentation
+            tier: documentation
+            app.kubernetes.io/instance: my-release
+            app.kubernetes.io/part-of: phrasea
+            phrasea.alchemy.fr/role: client
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app: phrasea-documentation
+
+  - it: labels the pods of the CronJobs
+    template: matomo/matomo-phraseanet-cronjob.yaml
+    set:
+      matomo.enabled: true
+      matomo.baseUrl: https://matomo.example.com
+      matomo.siteId: "1"
+      matomo.syncPhraseanet.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels
+          value:
+            app: phrasea
+            tier: matomo-phraseanet-sync
+            app.kubernetes.io/instance: my-release
+            app.kubernetes.io/part-of: phrasea
+            phrasea.alchemy.fr/role: php

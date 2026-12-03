@@ -1,0 +1,41 @@
+suite: client configuration
+templates:
+  - dashboard/client-configmap.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: leaves the frontend Sentry disabled by default
+    asserts:
+      - notExists:
+          path: data.SENTRY_DSN
+
+  - it: configures the frontend Sentry
+    set:
+      sentry.frontend.enabled: true
+      sentry.frontend.clientDsn: https://key@sentry.example.com/2
+    asserts:
+      - equal:
+          path: data.SENTRY_DSN
+          value: https://key@sentry.example.com/2
+      - equal:
+          path: data.SENTRY_ENVIRONMENT
+          value: prod
+      - equal:
+          path: data.SENTRY_TUNNEL_RATE_LIMIT_PER_IP
+          value: "30"
+
+  - it: reads the legacy sentry.enabled and sentry.clientDsn values
+    set:
+      sentry.enabled: true
+      sentry.clientDsn: https://key@sentry.example.com/legacy
+    asserts:
+      - equal:
+          path: data.SENTRY_DSN
+          value: https://key@sentry.example.com/legacy
+
+  - it: requires the DSN of the frontend Sentry
+    set:
+      sentry.frontend.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: Missing sentry frontend DSN

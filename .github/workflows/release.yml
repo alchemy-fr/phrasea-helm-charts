@@ -12,8 +12,14 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    if: github.event_name != 'delete'
+    uses: ./.github/workflows/test.yml
+    secrets: inherit
+
   release-stable:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

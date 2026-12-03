@@ -7,8 +7,12 @@ metadata:
 data:
   S3_REQUEST_SIGNATURE_TTL: {{ .requestSignatureTtl | quote }}
   DELETE_ASSET_GRACEFUL_TIME: {{ .deleteAssetGracefulTime | quote }}
+  UPLOAD_LINK_MAX_TTL: {{ .uploadLinkMaxTtl | quote }}
+  DOWNLOAD_RATE_LIMIT: {{ .downloadRateLimit | quote }}
+  TARGET_PRIVATE_ORIGINS: {{ .targetPrivateOrigins | quote }}
   ASSET_CONSUMER_COMMIT_URI: {{ .assetConsumerCommitUri | default "" | quote }}
   ASSET_CONSUMER_ACCESS_TOKEN: {{ .assetConsumerAccessToken | default "" | quote }}
-  ALLOWED_FILE_TYPES: {{ $.Values.uploader.allowedFileTypes | quote }}
+  ALLOWED_FILE_TYPES: {{ include "app.allowedFileTypes" (dict "app" $.Values.uploader "glob" $) | quote }}
+  PREFERRED_FILE_TYPES: {{ $.Values.storage.preferredFileTypes | quote }}
 {{- include "app.s3Storage.configMap" $tplArgs | indent 2 }}
 {{- end }}

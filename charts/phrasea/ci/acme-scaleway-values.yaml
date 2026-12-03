@@ -1,0 +1,14 @@
+acme:
+  enabled: true
+  email: admin@example.com
+  provider: scaleway
+  scaleway:
+    accessKey: access-key
+    secretKey: secret-key
+
+# The Ingresses use the certificate issued by ACME
+ingress:
+  className: ""
+  tls:
+    wildcard:
+      enabled: true
