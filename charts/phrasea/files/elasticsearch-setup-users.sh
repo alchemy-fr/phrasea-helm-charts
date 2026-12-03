@@ -56,9 +56,9 @@ es_request() {
 explain_status() {
     case "$1" in
         000) echo "no answer: Elasticsearch is starting, or its Service has no ready endpoint" ;;
-        401) echo "the elastic password is not ELASTIC_PASSWORD. Elasticsearch reads ELASTIC_PASSWORD when it starts:" \
-            "after a password change, it must restart to use the new one (unless the password was changed through" \
-            "the API, then it must be reset to ELASTIC_PASSWORD)" ;;
+        401) echo "the elastic password does not match ELASTIC_PASSWORD. On an initialized cluster, restarting does not" \
+            "rotate the password. Synchronize the Secret with the current password, or change/reset the elastic" \
+            "password through Elasticsearch's password API/reset tool and update the Secret to match" ;;
         408) echo "the cluster health is not yellow yet (red: unassigned primary shards, or overloaded node)" ;;
         503) echo "Elasticsearch is up but not ready (no elected master, or recovering)" ;;
         *) echo "unexpected answer: $(head -c 300 "${RESPONSE_FILE}" 2>/dev/null)" ;;
