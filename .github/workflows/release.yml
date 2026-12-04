@@ -27,12 +27,34 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A published version is never republished: "helm push" would silently
+      # overwrite it on GHCR. Only the charts whose version has no
+      # "<name>-<version>" tag yet are released; the other steps are skipped
+      # when there are none.
+      - name: Find charts with an unreleased version
+        id: unreleased
+        run: |
+          charts=""
+          for dir in charts/*/; do
+            name=$(awk '/^name:/ { gsub(/["'\'']/, "", $2); print $2 }' "$dir/Chart.yaml")
+            version=$(awk '/^version:/ { gsub(/["'\'']/, "", $2); print $2 }' "$dir/Chart.yaml")
+            if git ls-remote --exit-code --tags origin "refs/tags/${name}-${version}" > /dev/null; then
+              echo "${name} ${version} is already released, skipped"
+            else
+              echo "${name} ${version} will be released"
+              charts="${charts} ${dir}"
+            fi
+          done
+          echo "charts=${charts# }" >> "$GITHUB_OUTPUT"
+
       - name: Configure Git
+        if: steps.unreleased.outputs.charts != ''
         run: |
           git config user.name "$GITHUB_ACTOR"
           git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
 
       - name: Log in to ECR (private Helm dependency)
+        if: steps.unreleased.outputs.charts != ''
         run: |
           aws ecr get-login-password --region eu-west-3 | helm registry login \
             122649456891.dkr.ecr.eu-west-3.amazonaws.com --username AWS --password-stdin
@@ -41,31 +63,43 @@ jobs:
           AWS_SECRET_ACCESS_KEY: "${{ secrets.AWS_SECRET_ACCESS_KEY }}"
 
       - name: Add Helm dependencies
+        if: steps.unreleased.outputs.charts != ''
         run: |
           for dir in $(ls -d charts/*/); do
             helm dependency list $dir 2> /dev/null | tail +2 | head -n -1 | awk '$3 !~ /^oci:\/\// { print "helm repo add " $1 " " $3 }' | while read cmd; do $cmd; done
           done
 
+      # chart-releaser packages every chart changed since the latest tag:
+      # skip_existing keeps it from failing on one whose version is already
+      # released while another chart gets a new version.
       - name: Run chart-releaser
+        if: steps.unreleased.outputs.charts != ''
         uses: helm/chart-releaser-action@v1.7.0
+        with:
+          skip_existing: true
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 
       - name: Package charts for GHCR (OCI)
+        if: steps.unreleased.outputs.charts != ''
         run: |
           mkdir -p .oci-release-packages
-          for dir in $(ls -d charts/*/); do
+          for dir in $CHARTS; do
             helm dependency list "$dir" 2> /dev/null | tail +2 | head -n -1 | awk '$3 !~ /^oci:\/\// { print "helm repo add " $1 " " $3 }' | while read cmd; do $cmd; done
             helm dependency build "$dir"
             helm package "$dir" --destination .oci-release-packages
           done
+        env:
+          CHARTS: ${{ steps.unreleased.outputs.charts }}
 
       - name: Log in to GHCR
+        if: steps.unreleased.outputs.charts != ''
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io \
             --username "${{ github.actor }}" --password-stdin
 
       - name: Push charts to GHCR (OCI)
+        if: steps.unreleased.outputs.charts != ''
         run: |
           for pkg in .oci-release-packages/*.tgz; do
             helm push "$pkg" "oci://ghcr.io/${{ github.repository_owner }}/phrasea-helm-charts"
