@@ -53,11 +53,13 @@ function helm_unittest {
   fi
 }
 
-# Copies the chart into the work dir and builds its dependencies. The private phrasea-parade
-# dependency (ECR) is dropped when it can not be pulled: Helm refuses a chart with a missing
-# dependency, even a disabled one.
+# Copies the chart into the work dir and builds its dependencies. The private dependencies
+# (phrasea-parade, phrasea-lend: ECR) are dropped when they can not be pulled: Helm refuses a
+# chart with a missing dependency, even a disabled one.
+PRIVATE_DEPENDENCIES=(phrasea-parade phrasea-lend)
+
 function prepare_chart {
-  local src=$1 dst=$2
+  local src=$1 dst=$2 dep dropped=
 
   rm -rf "${dst}"
   mkdir -p "$(dirname "${dst}")"
@@ -66,27 +68,32 @@ function prepare_chart {
   helm dependency list "${dst}" 2> /dev/null | tail -n +2 | awk 'NF && $3 !~ /^oci:\/\// { print $1, $3 }' \
     | while read -r name url; do helm repo add "${name}" "${url}" --force-update > /dev/null; done
 
-  if ! helm dependency build "${dst}" > "${dst}.dependencies.log" 2>&1; then
-    if grep -q 'name: *phrasea-parade' "${dst}/Chart.yaml"; then
-      awk '
-        function flush() { if (!index(item, "name: phrasea-parade")) printf "%s", item; item = "" }
-        /^dependencies:/ { print; deps = 1; next }
-        deps && /^[^ #-]/ { flush(); deps = 0 }
-        deps && /^ *- / { flush() }
-        deps { item = item $0 "\n"; next }
-        { print }
-        END { flush() }
-      ' "${dst}/Chart.yaml" > "${dst}/Chart.yaml.tmp"
-      mv "${dst}/Chart.yaml.tmp" "${dst}/Chart.yaml"
-      rm -f "${dst}/Chart.lock" "${dst}"/charts/phrasea-parade-*.tgz
-      echo "phrasea-parade can not be pulled (no access to its ECR registry): dependency dropped"
-      helm dependency build "${dst}" > "${dst}.dependencies.log" 2>&1 \
-        || { cat "${dst}.dependencies.log"; return 1; }
-    else
-      cat "${dst}.dependencies.log"
-      return 1
-    fi
+  if helm dependency build "${dst}" > "${dst}.dependencies.log" 2>&1; then
+    return
   fi
+  for dep in "${PRIVATE_DEPENDENCIES[@]}"; do
+    grep -q "name: *${dep}\$" "${dst}/Chart.yaml" || continue
+    awk -v dep="name: ${dep}" '
+      function flush() { if (!index(item, dep "\n")) printf "%s", item; item = "" }
+      /^dependencies:/ { print; deps = 1; next }
+      deps && /^[^ #-]/ { flush(); deps = 0 }
+      deps && /^ *- / { flush() }
+      deps { item = item $0 "\n"; next }
+      { print }
+      END { flush() }
+    ' "${dst}/Chart.yaml" > "${dst}/Chart.yaml.tmp"
+    mv "${dst}/Chart.yaml.tmp" "${dst}/Chart.yaml"
+    rm -f "${dst}"/charts/"${dep}"-*.tgz
+    dropped="${dropped} ${dep}"
+  done
+  if [ -z "${dropped}" ]; then
+    cat "${dst}.dependencies.log"
+    return 1
+  fi
+  rm -f "${dst}/Chart.lock"
+  echo "Private dependencies can not be pulled (no access to their ECR registry): dropped${dropped}"
+  helm dependency build "${dst}" > "${dst}.dependencies.log" 2>&1 \
+    || { cat "${dst}.dependencies.log"; return 1; }
 }
 
 function test_scenario {
