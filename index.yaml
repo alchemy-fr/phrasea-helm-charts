@@ -3,6 +3,26 @@ entries:
   phrasea:
   - apiVersion: v2
     appVersion: 5.0.0
+    created: "2026-12-04T08:12:00.334655249Z"
+    dependencies:
+    - condition: elasticsearch.enabled
+      name: elasticsearch
+      repository: https://helm.elastic.co
+      version: 8.5.1
+    - alias: parade
+      condition: parade.enabled
+      name: phrasea-parade
+      repository: oci://122649456891.dkr.ecr.eu-west-3.amazonaws.com/ps-parade-charts
+      version: 0.10.0-helm-parade
+    description: A Helm chart for Kubernetes
+    digest: 788fdb36edfe7cb5c1cc4ffd2f78da7dae4140963c7454af25a827cba026c586
+    name: phrasea
+    type: application
+    urls:
+    - https://github.com/alchemy-fr/phrasea-helm-charts/releases/download/phrasea-3.0.0-beta.3/phrasea-3.0.0-beta.3.tgz
+    version: 3.0.0-beta.3
+  - apiVersion: v2
+    appVersion: 5.0.0
     created: "2026-12-01T13:16:31.317598093Z"
     dependencies:
     - condition: elasticsearch.enabled
@@ -1543,4 +1563,4 @@ entries:
     urls:
     - https://github.com/alchemy-fr/phrasea-helm-charts/releases/download/phrasea-report-elk-0.1.1/phrasea-report-elk-0.1.1.tgz
     version: 0.1.1
-generated: "2026-12-01T13:16:31.317784621Z"
+generated: "2026-12-04T08:12:00.33491283Z"
