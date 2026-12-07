@@ -286,7 +286,7 @@ component allows its clients, designated by their `phrasea.alchemy.fr/role` (and
 
 Every other pod of the release (workers, schedulers, indexer, Jobs, interactive pod) accepts no connection. The
 applications reach each other, and MinIO (`S3_ENDPOINT`), through their public URLs: these requests come from the
-ingress controller, already allowed. The hook Jobs (`<app>-migrate`, `configurator-migrate`…) run under the policies
+ingress controller, already allowed. The migrate hook Jobs (`<app>-migrate`, `configurator-migrate`) run under the policies
 already installed, with the `php` role. The Elasticsearch sub-chart keeps its own `networkPolicy` disabled: the chart
 renders the `elasticsearch` policy, selecting the pods by `app: <clusterName>-<nodeGroup>` and `release`.
 
@@ -359,9 +359,9 @@ stack:
 
 Restore stack:
 
-If your PostgreSQL service is enabled, you will need to disable migrations for the pod to start.
-
-Change the:
+The `pre-upgrade` hooks run before the workloads of the release start. If the infrastructure is embedded in the chart
+(PostgreSQL, RabbitMQ, Minio, Keycloak or Elasticsearch enabled), it is not running yet at that point: restart the
+stack without the migrate Jobs first.
 
 ```yaml
 stack:
@@ -369,18 +369,44 @@ stack:
     runMigrations: false
 ```
 
-Now `helm upgrade`!
+Now `helm upgrade`! Then set `runMigrations` back to `true` and `helm upgrade` again, now or with your next version:
+the migrate Jobs converge, so this upgrade only provisions and migrates what is missing (nothing when the image tag
+did not change), and can be run again safely.
 
-In a second phase, you must re-enable migrations:
+With an external infrastructure, a single `helm upgrade` with `running: true` is enough.
 
+## Install and upgrade Jobs
 
-```yaml
-stack:
-    running: true
-    runMigrations: true
-```
+The install and upgrade steps run as Helm hook Jobs, one per component, named `<component>-migrate`: `configurator`
+(weight 0), then `databox`, `expose` and `uploader` (weight 1). Each one runs `bin/migrate.sh` in the image of the
+component (see `doc/tech/Deployment/migrate.md` in the Phrasea repository): the images must be the ones of Phrasea 5.0
+or later, whose `bin/migrate.sh` also installs an empty database.
 
-`helm upgrade` again!
+The script converges on the state of its database: it installs an empty one and migrates an installed one. The same
+Job therefore serves both operations, and can be run again safely (it is retried 3 times). It never drops anything: a
+database holding tables but no recorded migration is only completed when its schema matches the mapping (an
+installation interrupted after the schema creation), and refused otherwise. An installation killed during the schema
+creation itself is refused too: drop that database (it holds no data yet) and run the Job again.
+
+| Operation      | Helm hook      | Enabled by                                |
+|----------------|----------------|-------------------------------------------|
+| `helm install` | `post-install` | `stack.running` and `stack.runSetups`     |
+| `helm upgrade` | `pre-upgrade`  | `stack.running` and `stack.runMigrations` |
+| `helm upgrade` | `post-upgrade` | same, the configurator only               |
+
+- On install the Jobs are `post-install` hooks: a Helm `pre-install` hook runs before any resource of the release
+  exists and cannot reach the infrastructure embedded in the chart. They run after `elasticsearch-setup` (-5), before
+  `create-databox-target` (10) and the fixtures (15).
+- On upgrade they run with the new images while the previous version is still serving: the migrations of a release
+  must stay compatible with the version it replaces.
+- The configurator runs before the apps: it creates the resources they depend on. `configurator.presets` reaches it
+  through `CONFIGURATOR_PRESETS`.
+- Each Job waits for PostgreSQL (and Elasticsearch on a Databox installation) up to `stack.migrations.waitTimeout`
+  seconds (`MIGRATE_WAIT_TIMEOUT`), then fails. The configurator waits for the services it provisions (RabbitMQ, S3,
+  Keycloak) up to `configurator.serviceWaitTimeout` seconds.
+- On upgrade the configurator runs a second time, as a `post-upgrade` hook: a `pre-upgrade` hook still reads the
+  ConfigMaps and Secrets of the previous release, so only that second run pushes the values changed by the upgrade
+  (URLs, mailer, credentials...) to Keycloak, RabbitMQ and the buckets.
 
 ## Similarity search, face recognition and text extraction
 
@@ -415,13 +441,13 @@ NetworkPolicies, monitoring or tooling rules:
 | `app.kubernetes.io/part-of`  | `phrasea`                                                                |
 | `phrasea.alchemy.fr/role`    | The network role of the pod (see below)                                  |
 | `phrasea.alchemy.fr/app`     | `databox`, `expose` or `uploader`, on the pods of an application         |
-| `tier`                       | The component (`databox-api-php`, `keycloak`, `configurator-setup`...)   |
+| `tier`                       | The component (`databox-api-php`, `keycloak`, `databox-migrate`...)      |
 
 Roles:
 
 - `php`: the PHP pods of the applications and of the configurator, which reach PostgreSQL, RabbitMQ, Redis,
-  Keycloak...: `<app>-api-php`, `<app>-worker*`, `<app>-scheduler`, the `<app>-setup`, `<app>-migrate`,
-  `<app>-import-fixtures`, `configurator-setup`, `configurator-migrate` and `create-databox-uploader-target` Jobs,
+  Keycloak...: `<app>-api-php`, `<app>-worker*`, `<app>-scheduler`, the migrate Jobs (`<app>-migrate`,
+  `configurator-migrate`), the `<app>-import-fixtures` and `create-databox-uploader-target` Jobs,
   the `matomo-phraseanet-sync` CronJob;
 - `nginx`: `<app>-api-nginx`;
 - `client`: `databox-client`, `expose-client`, `uploader-client`, `dashboard`, `phrasea-documentation`;
@@ -450,8 +476,8 @@ Other behaviour changes:
 - Defaults now live in `values.yaml` only, templates no longer fall back on them. An empty key in your values
   (e.g. `region:` copied from the 2.x `values.yaml`) overrides the default: remove it or set a value.
   The S3/CloudFront regions are required and fail the rendering when empty.
-- `stack.runSynchronize` is removed: the configuration is synchronized by the configurator migration job
-  (`stack.runMigrations`).
+- `stack.runSynchronize` is removed: the configuration is synchronized by the configurator migrate Job, before
+  and after the upgrade (`stack.runMigrations`), see [Install and upgrade Jobs](#install-and-upgrade-jobs).
 - Keycloak and the report API are no longer built with the Phrasea images: they come from
   `keycloak.image` and `report.image` (public ECR by default) instead of `repository.baseUrl` / `repository.tag`.
 - The databox `daily` and `hourly` CronJobs (`databox.cronJob`) are replaced by Symfony Scheduler: the
