@@ -1,7 +1,7 @@
 suite: pod labels
 templates:
   - api-php-deployment.yml
-  - migrate-jobs.yaml
+  - setup-job.yaml
   - keycloak/keycloak-deployment.yaml
   - documentation/docs-deployment.yaml
   - matomo/matomo-phraseanet-cronjob.yaml
@@ -29,36 +29,19 @@ tests:
             app: phrasea
             tier: databox-api-php
 
-  - it: labels the pods of the migrate Job of an application
-    template: migrate-jobs.yaml
-    documentSelector:
-      path: metadata.name
-      value: expose-migrate
+  - it: labels the pods of the setup Jobs
+    template: setup-job.yaml
+    documentIndex: 1
     asserts:
       - equal:
           path: spec.template.metadata.labels
           value:
             app: phrasea
-            tier: expose-migrate
+            tier: expose-setup
             app.kubernetes.io/instance: my-release
             app.kubernetes.io/part-of: phrasea
             phrasea.alchemy.fr/role: php
             phrasea.alchemy.fr/app: expose
-
-  - it: labels the pods of the migrate Job of the configurator, without application
-    template: migrate-jobs.yaml
-    documentSelector:
-      path: metadata.name
-      value: configurator-migrate
-    asserts:
-      - equal:
-          path: spec.template.metadata.labels
-          value:
-            app: phrasea
-            tier: configurator-migrate
-            app.kubernetes.io/instance: my-release
-            app.kubernetes.io/part-of: phrasea
-            phrasea.alchemy.fr/role: php
 
   - it: labels the pods of a component with its name as role, without application
     template: keycloak/keycloak-deployment.yaml
