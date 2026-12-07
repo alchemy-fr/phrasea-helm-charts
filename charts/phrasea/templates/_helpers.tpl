@@ -554,6 +554,12 @@ env:
   value: {{ .Values.configurator.database.name | quote }}
 - name: CONFIGURATOR_SERVICE_WAIT_TIMEOUT
   value: {{ .Values.configurator.serviceWaitTimeout | quote }}
+- name: MIGRATE_WAIT_TIMEOUT
+  value: {{ .Values.stack.migrations.waitTimeout | quote }}
+{{- with .Values.configurator.presets }}
+- name: CONFIGURATOR_PRESETS
+  value: {{ . | quote }}
+{{- end }}
 - name: KEYCLOAK_ADMIN_PASSWORD_IS_DEFINITIVE
   value: {{ .Values.keycloak.defaultAdmin.passwordIsDefinitive | quote }}
 - name: KC_REALM_HTML_DISPLAY_NAME
@@ -703,4 +709,75 @@ envFrom:
     secretKeyRef:
       name: {{ $secretName }}
       key: {{ $mapping.secretKey }}
+{{- end }}
+
+{{/*
+Container of the migrate Job of a PHP app (bin/migrate.sh).
+Usage: {{ include "migrate.appContainerSpecs" (dict "app" $appName "ctx" . "glob" $) }}
+*/}}
+{{- define "migrate.appContainerSpecs" -}}
+{{- $appName := .app }}
+{{- $ctx := .ctx }}
+{{- $glob := .glob -}}
+name: {{ $appName }}-php-job
+image: {{ $glob.Values.repository.baseUrl }}/ps-{{ $appName }}-api-php:{{ $glob.Values.repository.tag }}
+imagePullPolicy: {{ $glob.Values.repository.imagePullPolicy }}
+terminationMessagePolicy: FallbackToLogsOnError
+env:
+- name: PHP_MEMORY_LIMIT
+  value: {{ $glob.Values.stack.migrations.phpMemoryLimit | quote }}
+- name: MIGRATE_WAIT_TIMEOUT
+  value: {{ $glob.Values.stack.migrations.waitTimeout | quote }}
+{{- include "envRef.phpApp" . }}
+{{- include "envRef.configuratorSecrets" $glob }}
+envFrom:
+{{- include "envFrom.phpApp" $glob }}
+{{- include "envFrom.rabbitmq" $glob }}
+{{- include "envFrom.postgresql" $glob }}
+{{- if $ctx.adminOAuthClient }}
+- secretRef:
+    name: {{ $ctx.adminOAuthClient.externalSecretName | default (printf "%s-admin-oauth-client-secret" $appName) }}
+{{- end }}
+{{- if eq $appName "databox" }}
+- secretRef:
+    name: {{ include "secretName.elasticsearch" $glob }}
+{{- end }}
+- configMapRef:
+    name: {{ $appName }}-api-config
+{{- end }}
+
+{{/*
+Job installing or upgrading a component (bin/migrate.sh), as the Helm hooks of "hooks".
+The script can be run again safely, so a failed Job is retried and the same Job serves several hooks.
+"app" is set for the Jobs of an application only (phrasea.alchemy.fr/app label).
+Usage: {{ include "migrate.job" (dict "glob" $ "component" "configurator" "hooks" (list "post-install" "pre-upgrade") "weight" 0 "container" (include "configurator.containerSpecs" $)) }}
+*/}}
+{{- define "migrate.job" -}}
+{{- $glob := .glob -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .component }}-migrate
+  annotations:
+    "helm.sh/hook": {{ join "," .hooks }}
+    "helm.sh/hook-weight": {{ .weight | toString | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: {{ .component }}-migrate
+        {{- include "phrasea.podLabels" (dict "ctx" $glob "role" "php" "app" .app) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "imagePullSecrets" $glob | indent 6 }}
+      {{- if $glob.Values.nodeSelector }}
+      nodeSelector: {{ toYaml $glob.Values.nodeSelector | nindent 8 }}
+      {{- end }}
+      containers:
+      - {{- .container | nindent 8 }}
+        args: ["bin/migrate.sh"]
+      restartPolicy: Never
+  backoffLimit: 3
 {{- end }}
