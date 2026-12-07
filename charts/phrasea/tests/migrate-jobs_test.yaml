@@ -20,6 +20,16 @@ tests:
           path: spec.template.spec.containers[0].args
           value: ["bin/migrate.sh"]
 
+  - it: passes the wait timeout of bin/migrate.sh to every Job
+    set:
+      stack.migrations.waitTimeout: 600
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MIGRATE_WAIT_TIMEOUT
+            value: "600"
+
   - it: runs the configurator before the applications
     asserts:
       - equal:

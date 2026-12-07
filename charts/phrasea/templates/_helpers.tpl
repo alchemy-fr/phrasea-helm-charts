@@ -554,6 +554,8 @@ env:
   value: {{ .Values.configurator.database.name | quote }}
 - name: CONFIGURATOR_SERVICE_WAIT_TIMEOUT
   value: {{ .Values.configurator.serviceWaitTimeout | quote }}
+- name: MIGRATE_WAIT_TIMEOUT
+  value: {{ .Values.stack.migrations.waitTimeout | quote }}
 {{- with .Values.configurator.presets }}
 - name: CONFIGURATOR_PRESETS
   value: {{ . | quote }}
@@ -724,6 +726,8 @@ terminationMessagePolicy: FallbackToLogsOnError
 env:
 - name: PHP_MEMORY_LIMIT
   value: {{ $glob.Values.stack.migrations.phpMemoryLimit | quote }}
+- name: MIGRATE_WAIT_TIMEOUT
+  value: {{ $glob.Values.stack.migrations.waitTimeout | quote }}
 {{- include "envRef.phpApp" . }}
 {{- include "envRef.configuratorSecrets" $glob }}
 envFrom:

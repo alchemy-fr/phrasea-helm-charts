@@ -18,6 +18,9 @@ stack:
   runMigrations: true
   migrations:
     phpMemoryLimit: '1G'
+    # Seconds bin/migrate.sh waits for PostgreSQL (and Elasticsearch on a Databox installation) before failing.
+    # On install the embedded infrastructure starts along with the migrate Jobs
+    waitTimeout: 300
   # Shifts every periodic task of the schedulers (databox, expose, uploader) by this number of seconds,
   # so that several stacks sharing the same resources do not run them at the same time
   schedulerOffset: 0

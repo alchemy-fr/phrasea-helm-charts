@@ -383,7 +383,10 @@ component (see `doc/tech/Deployment/migrate.md` in the Phrasea repository): the 
 or later, whose `bin/migrate.sh` also installs an empty database.
 
 The script converges on the state of its database: it installs an empty one and migrates an installed one. The same
-Job therefore serves both operations, and can be run again safely (it is retried 3 times):
+Job therefore serves both operations, and can be run again safely (it is retried 3 times). It never drops anything: a
+database holding tables but no recorded migration is only completed when its schema matches the mapping (an
+installation interrupted after the schema creation), and refused otherwise. An installation killed during the schema
+creation itself is refused too: drop that database (it holds no data yet) and run the Job again.
 
 | Operation      | Helm hook      | Enabled by                                |
 |----------------|----------------|-------------------------------------------|
@@ -398,6 +401,9 @@ Job therefore serves both operations, and can be run again safely (it is retried
   must stay compatible with the version it replaces.
 - The configurator runs before the apps: it creates the resources they depend on. `configurator.presets` reaches it
   through `CONFIGURATOR_PRESETS`.
+- Each Job waits for PostgreSQL (and Elasticsearch on a Databox installation) up to `stack.migrations.waitTimeout`
+  seconds (`MIGRATE_WAIT_TIMEOUT`), then fails. The configurator waits for the services it provisions (RabbitMQ, S3,
+  Keycloak) up to `configurator.serviceWaitTimeout` seconds.
 - On upgrade the configurator runs a second time, as a `post-upgrade` hook: a `pre-upgrade` hook still reads the
   ConfigMaps and Secrets of the previous release, so only that second run pushes the values changed by the upgrade
   (URLs, mailer, credentials...) to Keycloak, RabbitMQ and the buckets.
