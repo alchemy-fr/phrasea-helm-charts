@@ -25,3 +25,32 @@ tests:
           path: metadata.name
           value: expose-scheduler
         documentIndex: 1
+  - it: starts the scheduler once the migrate Job installed the database of its app
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: public.ecr.aws/b2s9z7l1/ps-databox-worker:configurator-fixes
+        documentIndex: 0
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[2]
+          pattern: "bin/console alchemy:migrate:state .*\\| grep -qx installed"
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: IS_WORKER
+            value: "0"
+      - contains:
+          path: spec.template.spec.initContainers[0].envFrom
+          content:
+            secretRef:
+              name: postgresql-secret
+      - equal:
+          path: spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 2Gi
+        documentIndex: 0
