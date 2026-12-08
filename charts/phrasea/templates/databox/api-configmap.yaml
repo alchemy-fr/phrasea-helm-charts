@@ -9,6 +9,11 @@ data:
   AUDIT_LOG_RETENTION_DAYS: {{ .auditLogRetentionDays | quote }}
   DATABOX_MAX_RENDITION_BUILD_TIME: {{ .maxRenditionBuildTime | quote }}
   EXPORT_DOWNLOAD_CONCURRENCY: {{ .exportDownloadConcurrency | quote }}
+  SEARCH_HIGHLIGHT_ENABLED: {{ .searchHighlight.enabled | quote }}
+  SEARCH_HIGHLIGHT_ALL_ATTRIBUTES: {{ .searchHighlight.allAttributes | quote }}
+  SEARCH_HIGHLIGHT_FUZZINESS: {{ .searchHighlight.fuzziness | quote }}
+  SEARCH_HIGHLIGHT_PREFIX_LENGTH: {{ .searchHighlight.prefixLength | quote }}
+  SEARCH_HIGHLIGHT_MAX_ANALYZED_OFFSET: {{ .searchHighlight.maxAnalyzedOffset | quote }}
   INTEGRATION_PRIVATE_ORIGINS: {{ .integrationPrivateOrigins | quote }}
   WEBHOOK_PRIVATE_ORIGINS: {{ .webhookPrivateOrigins | quote }}
   ELASTICSEARCH_URL: {{ tpl (required "Missing elasticsearch.url" $.Values.elasticsearch.url) $ | trimSuffix "/" | quote }}

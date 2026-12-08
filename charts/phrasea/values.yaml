@@ -377,6 +377,20 @@ databox:
       maxRenditionBuildTime: 3600
       # Files an export downloads at once (1 downloads them one by one)
       exportDownloadConcurrency: 8
+      # Highlight of the matched words in the asset search: on a large index it may cost far more than the search itself
+      searchHighlight:
+        # false: no highlight at all
+        enabled: true
+        # true: highlight every attribute field (attrs.*) instead of the ones the query searches (slower)
+        allAttributes: false
+        # none (the words as typed), query (as the search, up to two typos: seconds per page on a large index) or an
+        # Elasticsearch fuzziness (0, 1, 2, AUTO, AUTO:5,100…); any other value makes the asset search fail
+        fuzziness: none
+        # With a fuzzy highlight, the leading characters an approximate word must share with the typed one; 0: as the
+        # search
+        prefixLength: 0
+        # Characters of each value the highlight analyzes; 0: the setting of the index
+        maxAnalyzedOffset: 0
       # Origins (scheme, host and port), comma separated, that the base URL of a Phraseanet or Expose integration, or
       # of an LLM provider (AI describer), may reach on the private network besides phraseanet.baseUrl and
       # expose.api.baseUrl, e.g. https://phraseanet.internal

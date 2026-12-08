@@ -559,6 +559,12 @@ fresh install.
 `document_to_pdf`: a rendition definition asking for more is refused. `databox.api.config.exportDownloadConcurrency`
 (8) sets the files an export downloads at once.
 
+`databox.api.config.searchHighlight` trades the cost of the asset search highlight against its precision: by default
+only the attribute fields the query searches are highlighted, without fuzziness. `enabled: false` disables it,
+`allAttributes: true` highlights every attribute field (`attrs.*`), `fuzziness` (`none`, `query` or an Elasticsearch
+fuzziness such as `1` or `AUTO:5,100`) and `prefixLength` tune the approximate words highlighted, and
+`maxAnalyzedOffset` caps the characters of each value analyzed (`0`: the index setting).
+
 ### Private network calls
 
 The calls of the applications to a host resolving to a private address are refused, but for the URLs of the stack:
