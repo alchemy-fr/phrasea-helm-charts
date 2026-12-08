@@ -95,6 +95,62 @@ tests:
               matchLabels:
                 app.kubernetes.io/component: keycloak-bootstrap
 
+  - it: lets the enabled parade chart reach Keycloak, PostgreSQL and the Mailpit SMTP
+    set:
+      networkPolicy.enabled: true
+      mailpit.enabled: true
+      parade.enabled: true
+    asserts:
+      - contains:
+          path: spec.ingress[0].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: phrasea-parade
+        template: network-policies/apps.yaml
+        documentSelector:
+          path: metadata.name
+          value: keycloak
+      - contains:
+          path: spec.ingress[0].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: phrasea-parade
+        template: network-policies/data-stores.yaml
+        documentSelector:
+          path: metadata.name
+          value: postgresql
+      - contains:
+          path: spec.ingress[1].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: phrasea-parade
+        template: network-policies/services.yaml
+        documentSelector:
+          path: metadata.name
+          value: mailpit
+
+  - it: leaves the disabled parade chart out of the Keycloak clients
+    set:
+      networkPolicy.enabled: true
+    template: network-policies/apps.yaml
+    documentSelector:
+      path: metadata.name
+      value: keycloak
+    asserts:
+      - notContains:
+          path: spec.ingress[0].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: phrasea-parade
+
   - it: restricts the egress of the data stores to the DNS and their own dependencies
     set:
       networkPolicy.enabled: true

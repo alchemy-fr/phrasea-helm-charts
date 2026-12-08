@@ -158,7 +158,7 @@ networkPolicy:
     podSelector:
       matchLabels:
         k8s-app: kube-dns
-  # Extra clients allowed to reach Keycloak (e.g. the parade bootstrap job): list of NetworkPolicyPeer
+  # Extra clients allowed to reach Keycloak, besides the enabled parade chart: list of NetworkPolicyPeer
   extraKeycloakClients: []
 
 image:

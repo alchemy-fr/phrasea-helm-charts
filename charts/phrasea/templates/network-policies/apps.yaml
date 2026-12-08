@@ -85,6 +85,10 @@ spec:
         # Token check of the ticketing of the Databox client (KEYCLOAK_INTERNAL_URL)
         {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "client" "app" "databox") | nindent 8 }}
         {{- end }}
+        # Bootstrap Jobs of the dependency charts
+        {{- with include "phrasea.np.dependencyPeers" $ | trim }}
+        {{- . | nindent 8 }}
+        {{- end }}
         {{- with .Values.networkPolicy.extraKeycloakClients }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

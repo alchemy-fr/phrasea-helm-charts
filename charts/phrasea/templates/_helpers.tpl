@@ -91,6 +91,23 @@ Usage: {{ include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databo
 {{- end -}}
 
 {{/*
+NetworkPolicyPeers of the pods of the enabled dependency charts (parade): they reach Keycloak
+(KEYCLOAK_INTERNAL_URL of their bootstrap Job), PostgreSQL (their database in the bundled instance)
+and Mailpit (SMTP) in the cluster.
+Usage: include "phrasea.np.dependencyPeers" $
+*/}}
+{{- define "phrasea.np.dependencyPeers" -}}
+{{- range $app := list "parade" }}
+{{- if (index $.Values $app).enabled }}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+      app.kubernetes.io/name: {{ printf "phrasea-%s" $app | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
 spec.podSelector of a NetworkPolicy: the pods of one tier of the release.
 Usage: {{ include "phrasea.np.podSelector" (dict "ctx" $ "tier" "keycloak") | nindent 2 }}
 */}}
