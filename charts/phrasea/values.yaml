@@ -10,11 +10,17 @@ stack:
   # __SET_ME__ Domain used to auto-generate all service URLs (e.g., example.com generates keycloak.example.com, databox.example.com, etc.)
   domain:
   running: true
+  # Runs the migrate Jobs (bin/migrate.sh) on helm install
   runSetups: true
-  # Also synchronizes the configuration (Keycloak clients, buckets...) through the configurator migration job
+  # Runs the migrate Jobs (bin/migrate.sh) on helm upgrade, before the workloads are replaced: the configurator
+  # provisions what the new version adds (Keycloak roles and clients, buckets, vhosts...), then the apps migrate.
+  # The configurator runs again after the upgrade, with the configuration of the new release
   runMigrations: true
   migrations:
     phpMemoryLimit: '1G'
+    # Seconds bin/migrate.sh waits for PostgreSQL (and Elasticsearch on a Databox installation) before failing.
+    # On install the embedded infrastructure starts along with the migrate Jobs
+    waitTimeout: 300
   # Shifts every periodic task of the schedulers (databox, expose, uploader) by this number of seconds,
   # so that several stacks sharing the same resources do not run them at the same time
   schedulerOffset: 0
@@ -377,6 +383,20 @@ databox:
       maxRenditionBuildTime: 3600
       # Files an export downloads at once (1 downloads them one by one)
       exportDownloadConcurrency: 8
+      # Highlight of the matched words in the asset search: on a large index it may cost far more than the search itself
+      searchHighlight:
+        # false: no highlight at all
+        enabled: true
+        # true: highlight every attribute field (attrs.*) instead of the ones the query searches (slower)
+        allAttributes: false
+        # none (the words as typed), query (as the search, up to two typos: seconds per page on a large index) or an
+        # Elasticsearch fuzziness (0, 1, 2, AUTO, AUTO:5,100…); any other value makes the asset search fail
+        fuzziness: none
+        # With a fuzzy highlight, the leading characters an approximate word must share with the typed one; 0: as the
+        # search
+        prefixLength: 0
+        # Characters of each value the highlight analyzes; 0: the setting of the index
+        maxAnalyzedOffset: 0
       # Origins (scheme, host and port), comma separated, that the base URL of a Phraseanet or Expose integration, or
       # of an LLM provider (AI describer), may reach on the private network besides phraseanet.baseUrl and
       # expose.api.baseUrl, e.g. https://phraseanet.internal
