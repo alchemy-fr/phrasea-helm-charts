@@ -14,7 +14,8 @@ type: application
 
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
-version: 3.0.0-beta.4
+version: 3.0.0-beta.5
+
 
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application.
@@ -30,3 +31,8 @@ dependencies:
     repository: "oci://122649456891.dkr.ecr.eu-west-3.amazonaws.com/ps-parade-charts"
     alias: parade
     condition: parade.enabled
+  - name: phrasea-lend
+    version: "0.4.0-lend-ip-allowlist"
+    repository: "oci://122649456891.dkr.ecr.eu-west-3.amazonaws.com/ps-lend-charts"
+    alias: lend
+    condition: lend.enabled

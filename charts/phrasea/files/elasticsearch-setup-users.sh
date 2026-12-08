@@ -51,18 +51,38 @@ es_request() {
     curl "${args[@]}" 2>/dev/null || true
 }
 
-echo "Waiting for Elasticsearch at ${ES_URL}..."
+# Explains a status of the health request: the Job runs as a Helm hook, its logs are the only trace of a blocked
+# upgrade (the Pod is deleted once it succeeds).
+explain_status() {
+    case "$1" in
+        000) echo "no answer: Elasticsearch is starting, or its Service has no ready endpoint" ;;
+        401) echo "the elastic password does not match ELASTIC_PASSWORD. On an initialized cluster, restarting does not" \
+            "rotate the password. Synchronize the Secret with the current password, or change/reset the elastic" \
+            "password through Elasticsearch's password API/reset tool and update the Secret to match" ;;
+        408) echo "the cluster health is not yellow yet (red: unassigned primary shards, or overloaded node)" ;;
+        503) echo "Elasticsearch is up but not ready (no elected master, or recovering)" ;;
+        *) echo "unexpected answer: $(head -c 300 "${RESPONSE_FILE}" 2>/dev/null)" ;;
+    esac
+}
+
+echo "Waiting for Elasticsearch at ${ES_URL} (up to ${WAIT_TIMEOUT}s)..."
 deadline=$((SECONDS + WAIT_TIMEOUT))
+next_report=$((SECONDS + 30))
+last_status='none'
 while true; do
     status=$(es_request GET '/_cluster/health?wait_for_status=yellow&timeout=5s')
     if [ "${status}" = 200 ]; then
+        echo "Elasticsearch is ready (${SECONDS}s)."
         break
     fi
+    # Reported at once when it changes (a 401 is not waited out: it needs a restart of Elasticsearch), then every 30s
+    if [ "${status}" != "${last_status}" ] || [ ${SECONDS} -ge ${next_report} ]; then
+        echo "Elasticsearch not ready after ${SECONDS}s: HTTP ${status}, $(explain_status "${status}")." >&2
+        last_status=${status}
+        next_report=$((SECONDS + 30))
+    fi
     if [ ${SECONDS} -ge ${deadline} ]; then
-        echo "Elasticsearch not ready after ${WAIT_TIMEOUT}s (last HTTP status: ${status})." >&2
-        if [ "${status}" = 401 ]; then
-            echo "The elastic password is not ELASTIC_PASSWORD (changed through the API?)." >&2
-        fi
+        echo "Elasticsearch not ready after ${WAIT_TIMEOUT}s (last HTTP status: ${status}): giving up." >&2
         exit 1
     fi
     sleep 3

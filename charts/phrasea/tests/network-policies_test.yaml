@@ -95,6 +95,46 @@ tests:
               matchLabels:
                 app.kubernetes.io/component: keycloak-bootstrap
 
+  - it: lets the enabled dependency charts reach Keycloak and the Mailpit SMTP
+    set:
+      networkPolicy.enabled: true
+      mailpit.enabled: true
+      lend.enabled: true
+    asserts:
+      - contains:
+          path: spec.ingress[0].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: phrasea-lend
+        template: network-policies/apps.yaml
+        documentSelector:
+          path: metadata.name
+          value: keycloak
+      - notContains:
+          path: spec.ingress[0].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: phrasea-parade
+        template: network-policies/apps.yaml
+        documentSelector:
+          path: metadata.name
+          value: keycloak
+      - contains:
+          path: spec.ingress[1].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: phrasea-lend
+        template: network-policies/services.yaml
+        documentSelector:
+          path: metadata.name
+          value: mailpit
+
   - it: restricts the egress of the data stores to the DNS and their own dependencies
     set:
       networkPolicy.enabled: true
