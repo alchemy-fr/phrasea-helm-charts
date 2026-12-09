@@ -131,3 +131,38 @@ tests:
         documentSelector:
           path: metadata.name
           value: expose-api-internal-paths
+
+  - it: renders the IP allowlist Middleware of every API Ingress
+    set:
+      ingress.ipAllowlist:
+        - 203.0.113.0/24
+    asserts:
+      - hasDocuments:
+          count: 8
+      - equal:
+          path: spec.ipAllowList.sourceRange
+          value:
+            - 203.0.113.0/24
+        documentSelector:
+          path: metadata.name
+          value: databox-api-ingress-ip-allowlist
+      - equal:
+          path: spec.ipAllowList.sourceRange
+          value:
+            - 203.0.113.0/24
+        documentSelector:
+          path: metadata.name
+          value: uploader-api-ingress-ip-allowlist
+      - equal:
+          path: spec.ipAllowList.sourceRange
+          value:
+            - 203.0.113.0/24
+        documentSelector:
+          path: metadata.name
+          value: expose-api-ingress-ip-allowlist
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: phrasea-databox-api-ingress-ip-allowlist@kubernetescrd
+        documentSelector:
+          path: metadata.name
+          value: databox-api-ingress

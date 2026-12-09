@@ -16,6 +16,9 @@ spec:
         app: phrasea
         tier: dashboard
         {{- include "phrasea.podLabels" (dict "ctx" $ "role" "client") | nindent 8 }}
+      annotations:
+        # The env is only read at startup (envFrom): restart the pod when its config changes
+        checksum/config: {{ include (print $.Template.BasePath "/dashboard/client-configmap.yaml") $ | sha256sum }}
     spec:
       automountServiceAccountToken: false
       {{ include "imagePullSecrets" $ | indent 6 }}

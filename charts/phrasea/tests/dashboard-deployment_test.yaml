@@ -1,0 +1,13 @@
+suite: dashboard deployment
+templates:
+  - dashboard/dashboard-deployment.yaml
+  - dashboard/client-configmap.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: restarts the pods when the client config changes
+    template: dashboard/dashboard-deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: ^[0-9a-f]{64}$
