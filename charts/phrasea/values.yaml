@@ -1077,9 +1077,9 @@ mailer:
 
 postgresql:
   enabled: true
-  # Not a PostgreSQL 18 image: see "PostgreSQL" in the README. An external PostgreSQL must be 12 or later, 18 is
-  # recommended.
-  image: postgres:14.4-alpine
+  # An official image of PostgreSQL 18 or later: older ones keep their data outside the directory mounted by the chart.
+  # An external PostgreSQL must be 12 or later, 18 is recommended.
+  image: postgres:18.7-alpine
   externalSecretName:
   host: postgresql
   port: 5432
@@ -1101,6 +1101,7 @@ postgresql:
     annotations: {}
     accessMode: ReadWriteOnce
     size: 10Gi
+    # Directory of the volume mounted on /var/lib/postgresql, where the image keeps its data in <major>/docker
     subPath: ps_data
 
 redis:

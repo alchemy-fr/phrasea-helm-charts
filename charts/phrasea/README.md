@@ -729,14 +729,19 @@ API (`_security/user/elastic/_password`).
 With an external cluster (`elasticsearch.enabled: false`), nothing is created: set `elasticsearch.username` and
 `elasticsearch.password` to an existing user, or empty both for a cluster without authentication.
 
-### PostgreSQL
+### PostgreSQL 18
 
-After Phrasea 5.0, the applications declare PostgreSQL 18 to Doctrine and still run on PostgreSQL 12 or later. An
-external PostgreSQL (`postgresql.enabled: false`) must be 12 at least, 18 is recommended.
+The applications declare PostgreSQL 18 to Doctrine and run on PostgreSQL 12 or later. An external PostgreSQL
+(`postgresql.enabled: false`) must be 12 at least, 18 is recommended.
 
-The bundled `postgresql.image` stays `postgres:14.4-alpine`. Do not set it to a PostgreSQL 18 image: PostgreSQL 18
-cannot start on data written by 14, and this image no longer keeps its data in `/var/lib/postgresql/data`, where the
-chart mounts its volume.
+The default `postgresql.image` is now `postgres:18.7-alpine`. This image keeps its data in
+`/var/lib/postgresql/18/docker`: the chart mounts the `postgresql.persistence.subPath` directory of its volume on
+`/var/lib/postgresql` (formerly on `/var/lib/postgresql/data`) and no longer sets `PGDATA`. `postgresql.image` must be
+an official image of PostgreSQL 18 or later.
+
+The chart does not migrate the data of an existing stack. PostgreSQL 18 does not read the data written by
+PostgreSQL 14: it starts on empty databases and leaves the former data aside on the volume. Dump the databases and
+roles before the upgrade, and restore them afterwards.
 
 ### RabbitMQ 3.7 → 3.13
 
