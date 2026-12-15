@@ -597,6 +597,30 @@ only the attribute fields the query searches are highlighted, without fuzziness.
 fuzziness such as `1` or `AUTO:5,100`) and `prefixLength` tune the approximate words highlighted, and
 `maxAnalyzedOffset` caps the characters of each value analyzed (`0`: the index setting).
 
+### RabbitMQ delivery timeouts
+
+RabbitMQ closes the channel of a worker and redelivers its message when it is not acknowledged within the delivery
+timeout of its queue (30 minutes by default). After Phrasea 5.0, the configurator migrate Job sets a
+`consumer-timeout` policy per queue on the databox, expose and uploader vhosts, from 1 minute (`p1`, `p2`) to 4 hours
+(`heavy`…) and 24 hours (`task`): see `doc/tech/Databox/workers.md` in the Phrasea repository for the defaults.
+
+`rabbitmq.consumerTimeouts` (`RABBITMQ_CONSUMER_TIMEOUTS`) overrides them: entries separated by spaces,
+`<application>/<queue>=<seconds>`, `<application>/*=<seconds>` for the queues not listed, `0` for no policy.
+
+```yaml
+rabbitmq:
+  consumerTimeouts: "databox/heavy_low=28800 expose/p1=7200"
+```
+
+- RabbitMQ only accepts these policies from 3.12: on an older server (external, or a `rabbitmq.image` kept on a former
+  version, see [RabbitMQ 3.7 → 3.13](#rabbitmq-37--313)), the configurator migrate Job fails with "RabbitMQ X is not
+  supported". Upgrade it first.
+- Raising `databox.api.config.maxRenditionBuildTime` may require raising the timeouts of `heavy`, `heavy_low` and their
+  bulk counterparts.
+- Only the policy with the highest priority applies to a queue, and the ones of the configurator have priorities 0
+  and 1: add `consumer-timeout` to your own policies on these vhosts.
+- Without `configurator.configure.rabbitmq`, no policy is set: set them yourself.
+
 ### Private network calls
 
 The calls of the applications to a host resolving to a private address are refused, but for the URLs of the stack:

@@ -54,6 +54,19 @@ tests:
             name: DATABOX_DESKTOP_CLIENT_ID
           any: true
 
+  - it: passes the RabbitMQ delivery timeouts to the configurator
+    set:
+      rabbitmq.consumerTimeouts: "databox/heavy_low=28800 expose/p1=7200"
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RABBITMQ_CONSUMER_TIMEOUTS
+            value: "databox/heavy_low=28800 expose/p1=7200"
+
   - it: runs the configurator before the applications
     asserts:
       - equal:

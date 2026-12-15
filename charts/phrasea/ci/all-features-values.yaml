@@ -165,6 +165,9 @@ mailpit:
   persistence:
     enabled: true
 
+rabbitmq:
+  consumerTimeouts: "databox/heavy_low=28800 expose/p1=7200"
+
 serverTiming:
   enabled: true
   db: true

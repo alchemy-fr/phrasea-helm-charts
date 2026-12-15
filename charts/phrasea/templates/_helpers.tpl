@@ -604,6 +604,8 @@ env:
   value: {{ .Values.keycloak.realm.adminEventExpiration | toString | quote }}
 - name: RABBITMQ_CONSOLE_URL
   value: {{ .Values.rabbitmq.consoleUrl | quote }}
+- name: RABBITMQ_CONSUMER_TIMEOUTS
+  value: {{ .Values.rabbitmq.consumerTimeouts | default "" | quote }}
 - name: CONFIGURATOR_S3_BUCKET_NAME
   value: {{ .Values.configurator.s3.bucketName | quote }}
 - name: S3_ENDPOINT

@@ -1126,6 +1126,12 @@ rabbitmq:
   ssl: false
   password: '__CHANGE_ME_yUZV7fEAnb$u4dqFchQDz'
   erlangCookie: 'H#75$3CjoTKn3129DNwcqlHvhfqs15'
+  # Delivery acknowledgement timeouts of the application queues, overriding the default of each queue. The configurator
+  # sets them as "consumer-timeout" policies (with configurator.configure.rabbitmq, RabbitMQ 3.12 or later): entries
+  # separated by spaces, "<application>/<queue>=<seconds>", "<application>/*=<seconds>" for the queues not listed, 0 for
+  # no policy (server default), e.g. "databox/heavy_low=28800 expose/p1=7200". See "RabbitMQ delivery timeouts" in the
+  # README.
+  consumerTimeouts: ""
   epmdPort: 55950
   nodeName: rabbit@rabbitmq
   # Override global resourceQuota for this service (true/false), defaults to global value
