@@ -24,6 +24,10 @@ stack:
   # Shifts every periodic task of the schedulers (databox, expose, uploader) by this number of seconds,
   # so that several stacks sharing the same resources do not run them at the same time
   schedulerOffset: 0
+  # Parent domain common to the clients (Databox, Expose, Uploader, Dashboard), on which the theme and appearance chosen
+  # in one of them are shared with the others, through cookies (PHRASEA_COOKIE_DOMAIN): every client hostname must be
+  # under it. Empty: each client keeps its own choice
+  cookieDomain: "{{ .Values.stack.domain }}"
 
 
 # Override full name of the deployed resources (e.g., phrasea-stg) useful for multiple certbot in the same cluster.

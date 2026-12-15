@@ -613,6 +613,10 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   to `documentation.baseUrl` when `documentation.enabled`), each hidden while its URL is empty.
 - `<app>.api.phpFpm` sizes the PHP-FPM pool of the API pods (12 processes by default, for a 2Gi pod): keep
   `maxChildren` x 132M + 256M of opcache under the memory limit of the pod.
+- `stack.cookieDomain` (`PHRASEA_COOKIE_DOMAIN`, `stack.domain` by default) is the parent domain of the clients, on
+  which the theme and the light / dark appearance chosen in one of them are shared with the others through cookies.
+  Set it to the common parent of your client hostnames when they are not under `stack.domain`, or empty it to let each
+  client keep its own choice.
 
 ### Soketi → Sockudo
 

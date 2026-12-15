@@ -5,3 +5,4 @@ metadata:
 data:
   NOTIFICATIONS_ENABLED: {{ .Values.notifications.enabled | quote }}
   VERIFY_SSL: {{ .Values.security.verifySsl | quote }}
+  PHRASEA_COOKIE_DOMAIN: {{ tpl (.Values.stack.cookieDomain | default "") . | quote }}

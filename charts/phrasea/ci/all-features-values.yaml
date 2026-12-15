@@ -2,6 +2,7 @@
 stack:
   name: ci
   schedulerOffset: 30
+  cookieDomain: example.com
 
 resourceQuota: false
 
