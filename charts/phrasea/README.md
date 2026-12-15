@@ -620,6 +620,8 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
 - `databox.desktopApp` configures Databox Desktop, the desktop app behind "Open on my computer": the configurator
   creates its public OAuth client `databox.desktopApp.clientId` (`databox-desktop`, PKCE, loopback redirect; empty: no
   client), and `databox.desktopApp.downloadUrl` is the download page offered when the app is not installed.
+- `databox.client.ticketing.jira.defaultAssignee` proposes an assignee in the "Report an issue" form: an email or a
+  JIRA id.
 
 ### Server-Timing header
 

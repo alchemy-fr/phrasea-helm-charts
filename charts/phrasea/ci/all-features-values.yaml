@@ -71,6 +71,7 @@ databox:
         user: jira@example.com
         apiToken: jira-api-token
         projectKey: PS
+        defaultAssignee: support@example.com
   worker:
     priorities: "p1,p2"
     extraDeployments:

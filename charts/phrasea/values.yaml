@@ -496,6 +496,9 @@ databox:
         labels: databox
         # 3 for JIRA Cloud, 2 for Server/Data Center
         apiVersion: "3"
+        # Assignee proposed by default in the form: an email (looked up in JIRA) or a JIRA id (accountId on Cloud,
+        # username on Server/Data Center). Empty: none
+        defaultAssignee:
   worker:
     replicas: 1
     # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
