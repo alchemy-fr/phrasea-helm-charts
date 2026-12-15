@@ -652,6 +652,13 @@ databox:
   # Leave empty to disable.
   exposeIntegration:
     clientId: expose-integration
+  # Databox Desktop: the desktop app opening and editing the assets locally ("Open on my computer")
+  desktopApp:
+    # OAuth client of the app, created by the configurator (public client, PKCE, loopback redirect). Empty: no client
+    clientId: databox-desktop
+    # Download page of the app, offered when "Open on my computer" opens nothing (DATABOX_DESKTOP_APP_URL). Empty: not
+    # offered
+    downloadUrl: ""
 
 expose:
   enabled: true

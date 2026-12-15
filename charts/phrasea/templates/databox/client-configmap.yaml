@@ -12,6 +12,9 @@ data:
   APP_LOGO_SRC: {{ . | quote }}
   {{- end }}
   MAPBOX_TOKEN: {{ .client.mapbox.token | quote }}
+  {{- with .desktopApp.downloadUrl }}
+  DATABOX_DESKTOP_APP_URL: {{ . | quote }}
+  {{- end }}
   {{- with .client.ticketing }}
   DATABOX_TICKETING_ENABLED: {{ .enabled | quote }}
   {{- if .enabled }}

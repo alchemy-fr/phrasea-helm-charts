@@ -617,6 +617,9 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   which the theme and the light / dark appearance chosen in one of them are shared with the others through cookies.
   Set it to the common parent of your client hostnames when they are not under `stack.domain`, or empty it to let each
   client keep its own choice.
+- `databox.desktopApp` configures Databox Desktop, the desktop app behind "Open on my computer": the configurator
+  creates its public OAuth client `databox.desktopApp.clientId` (`databox-desktop`, PKCE, loopback redirect; empty: no
+  client), and `databox.desktopApp.downloadUrl` is the download page offered when the app is not installed.
 
 ### Server-Timing header
 

@@ -58,6 +58,8 @@ databox:
       phraseanet:
         baseUrl: https://phraseanet.example.com
         oauthToken: oauth-token
+  desktopApp:
+    downloadUrl: https://downloads.example.com/databox-desktop
   client:
     logoSrc: https://cdn.example.com/logo.png
     mapbox:

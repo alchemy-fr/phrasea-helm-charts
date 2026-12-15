@@ -30,6 +30,30 @@ tests:
             name: MIGRATE_WAIT_TIMEOUT
             value: "600"
 
+  - it: makes the configurator create the OAuth client of Databox Desktop
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABOX_DESKTOP_CLIENT_ID
+            value: databox-desktop
+
+  - it: creates no Databox Desktop client without a client ID
+    set:
+      databox.desktopApp.clientId: ""
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABOX_DESKTOP_CLIENT_ID
+          any: true
+
   - it: runs the configurator before the applications
     asserts:
       - equal:

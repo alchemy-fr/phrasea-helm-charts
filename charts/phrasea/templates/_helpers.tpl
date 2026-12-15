@@ -661,6 +661,10 @@ env:
 - name: DATABOX_EXPOSE_INTEGRATION_CLIENT_ID
   value: {{ . | quote }}
 {{- end }}
+{{- with .Values.databox.desktopApp.clientId }}
+- name: DATABOX_DESKTOP_CLIENT_ID
+  value: {{ . | quote }}
+{{- end }}
 {{- with .Values.keycloak.defaultAdmin.email }}
 - name: DEFAULT_ADMIN_EMAIL
   value: {{ . | quote }}
