@@ -729,6 +729,15 @@ API (`_security/user/elastic/_password`).
 With an external cluster (`elasticsearch.enabled: false`), nothing is created: set `elasticsearch.username` and
 `elasticsearch.password` to an existing user, or empty both for a cluster without authentication.
 
+### PostgreSQL
+
+After Phrasea 5.0, the applications declare PostgreSQL 18 to Doctrine and still run on PostgreSQL 12 or later. An
+external PostgreSQL (`postgresql.enabled: false`) must be 12 at least, 18 is recommended.
+
+The bundled `postgresql.image` stays `postgres:14.4-alpine`. Do not set it to a PostgreSQL 18 image: PostgreSQL 18
+cannot start on data written by 14, and this image no longer keeps its data in `/var/lib/postgresql/data`, where the
+chart mounts its volume.
+
 ### RabbitMQ 3.7 → 3.13
 
 The default `rabbitmq.image` is now `rabbitmq:3.13.7-management`. RabbitMQ cannot start a 3.13 node

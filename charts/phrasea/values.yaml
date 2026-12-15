@@ -1077,6 +1077,8 @@ mailer:
 
 postgresql:
   enabled: true
+  # Not a PostgreSQL 18 image: see "PostgreSQL" in the README. An external PostgreSQL must be 12 or later, 18 is
+  # recommended.
   image: postgres:14.4-alpine
   externalSecretName:
   host: postgresql
