@@ -7,6 +7,8 @@ data:
   VERIFY_SSL: {{ .Values.security.verifySsl | quote }}
   TRUSTED_PROXIES: {{ .Values.security.trustedProxies | quote }}
   NOTIFICATIONS_ENABLED: {{ .Values.notifications.enabled | quote }}
+  SERVER_TIMING_ENABLED: {{ .Values.serverTiming.enabled | quote }}
+  SERVER_TIMING_DB_ENABLED: {{ .Values.serverTiming.db | quote }}
 {{- if .Values.newrelic.enabled }}
   NEWRELIC_ENABLED: "1"
   NEWRELIC_LICENSE_KEY: {{ required "Missing newrelic.licenceKey" .Values.newrelic.licenceKey | quote }}

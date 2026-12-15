@@ -1482,6 +1482,13 @@ newrelic:
   enabled: false
   licenceKey: ~
 
+# Server-Timing header of the PHP APIs (app, es) and backend timings in their "Slow request" log, HTTP requests only
+serverTiming:
+  # false: nothing is timed
+  enabled: false
+  # Adds "db" to the Server-Timing: time and number of the SQL queries. Needs enabled
+  db: false
+
 sentry:
   environment: prod
   backend:

@@ -618,6 +618,12 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   Set it to the common parent of your client hostnames when they are not under `stack.domain`, or empty it to let each
   client keep its own choice.
 
+### Server-Timing header
+
+`serverTiming.enabled` (`SERVER_TIMING_ENABLED`, false by default) makes the PHP APIs send a `Server-Timing` header
+(`app`, and `es` for Databox) and log these timings with their "Slow request" entries; `serverTiming.db` adds `db`,
+the time and number of the SQL queries. Up to Phrasea 5.0 the APIs always sent this header: enable it to keep it.
+
 ### Soketi → Sockudo
 
 Soketi is no longer maintained: the WebSocket server is now [Sockudo](https://github.com/sockudo/sockudo)

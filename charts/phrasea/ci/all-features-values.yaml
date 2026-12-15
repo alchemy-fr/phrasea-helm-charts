@@ -161,6 +161,10 @@ mailpit:
   persistence:
     enabled: true
 
+serverTiming:
+  enabled: true
+  db: true
+
 newrelic:
   enabled: true
   licenceKey: licence-key

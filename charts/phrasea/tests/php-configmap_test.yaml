@@ -17,6 +17,27 @@ tests:
           path: data.TRUSTED_PROXIES
           value: 127.0.0.1,REMOTE_ADDR
 
+  - it: leaves the Server-Timing header disabled by default
+    asserts:
+      - equal:
+          path: data.SERVER_TIMING_ENABLED
+          value: "false"
+      - equal:
+          path: data.SERVER_TIMING_DB_ENABLED
+          value: "false"
+
+  - it: enables the Server-Timing header and its db metric
+    set:
+      serverTiming.enabled: true
+      serverTiming.db: true
+    asserts:
+      - equal:
+          path: data.SERVER_TIMING_ENABLED
+          value: "true"
+      - equal:
+          path: data.SERVER_TIMING_DB_ENABLED
+          value: "true"
+
   - it: trusts the configured proxies
     set:
       security.trustedProxies: 10.244.0.0/16
