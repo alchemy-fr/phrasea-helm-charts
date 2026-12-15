@@ -134,7 +134,7 @@ security:
     # Sentry when the frontend Sentry is enabled. List the sources below before enforcing it.
     reportOnly: true
     # Extra sources (space separated) the client pages may load files from or connect to (CDN other than the
-    # CloudFront URLs, external logo…)
+    # CloudFront URLs, external logo, fonts…)
     extraSources: ""
 
 # NetworkPolicies: each component of the release only accepts its legitimate clients, and the data stores only reach
