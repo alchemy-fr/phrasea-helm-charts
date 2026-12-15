@@ -236,7 +236,7 @@ interactivePod:
 keycloak:
   realm:
     name: phrasea
-    htmlDisplayName: "<div style=\"font-size: 18px; text-transform: none; color: #000000\"><span>Phrasea Auth</span></div>"
+    htmlDisplayName: "<div style=\"font-size: 18px; text-transform: none; color: #000000\"><span>Phrasea Identity</span></div>"
     supportedLocales: "en,fr"
     defaultLocale: en
     loginRegistrationAllowed: false

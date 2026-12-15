@@ -652,6 +652,8 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   client), and `databox.desktopApp.downloadUrl` is the download page offered when the app is not installed.
 - `databox.client.ticketing.jira.defaultAssignee` proposes an assignee in the "Report an issue" form: an email or a
   JIRA id.
+- The realm is now displayed as "Phrasea Identity" (`keycloak.realm.htmlDisplayName`), applied by the configurator at
+  the next install or upgrade.
 
 ### Server-Timing header
 
