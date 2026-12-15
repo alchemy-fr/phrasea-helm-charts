@@ -385,6 +385,10 @@ databox:
       # Highest `timeout` (seconds) a rendition definition may set (ffmpeg modules, document_to_pdf), also the default
       # timeout of the ffmpeg modules
       maxRenditionBuildTime: 3600
+      # Family of the renditions forced for some MIME types, "mime/type(family),…" with family one of image, animation,
+      # video, audio, document, unknown, e.g. "application/x-xfig(unknown),application/vnd.visio(document)". An invalid
+      # entry stops the API and workers at boot
+      fileTypeFamilies: ""
       # Files an export downloads at once (1 downloads them one by one)
       exportDownloadConcurrency: 8
       # Highlight of the matched words in the asset search: on a large index it may cost far more than the search itself

@@ -585,6 +585,12 @@ fresh install.
 `document_to_pdf`: a rendition definition asking for more is refused. `databox.api.config.exportDownloadConcurrency`
 (8) sets the files an export downloads at once.
 
+`databox.api.config.fileTypeFamilies` (`FILE_TYPE_FAMILIES`) forces the family of the renditions (`image`, `animation`,
+`video`, `audio`, `document`, `unknown`) of some MIME types, for a type Databox does not know or to send a type to
+other transformations: `application/x-xfig(unknown),application/vnd.visio(document)`. An invalid entry stops the API
+and workers at boot. Run `bin/console fos:elastica:populate` after changing it, for the `@family` attribute of the
+existing assets.
+
 `databox.api.config.searchHighlight` trades the cost of the asset search highlight against its precision: by default
 only the attribute fields the query searches are highlighted, without fuzziness. `enabled: false` disables it,
 `allAttributes: true` highlights every attribute field (`attrs.*`), `fuzziness` (`none`, `query` or an Elasticsearch

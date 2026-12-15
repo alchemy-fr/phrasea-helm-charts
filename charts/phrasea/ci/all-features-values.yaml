@@ -58,6 +58,7 @@ databox:
       phraseanet:
         baseUrl: https://phraseanet.example.com
         oauthToken: oauth-token
+      fileTypeFamilies: "application/vnd.visio(document)"
   desktopApp:
     downloadUrl: https://downloads.example.com/databox-desktop
   client:
