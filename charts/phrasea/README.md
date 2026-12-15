@@ -739,10 +739,6 @@ The default `postgresql.image` is now `postgres:18.7-alpine`. This image keeps i
 `/var/lib/postgresql` (formerly on `/var/lib/postgresql/data`) and no longer sets `PGDATA`. `postgresql.image` must be
 an official image of PostgreSQL 18 or later.
 
-The chart does not migrate the data of an existing stack. PostgreSQL 18 does not read the data written by
-PostgreSQL 14: it starts on empty databases and leaves the former data aside on the volume. Dump the databases and
-roles before the upgrade, and restore them afterwards.
-
 ### RabbitMQ 3.7 → 3.13
 
 The default `rabbitmq.image` is now `rabbitmq:3.13.7-management`. RabbitMQ cannot start a 3.13 node
