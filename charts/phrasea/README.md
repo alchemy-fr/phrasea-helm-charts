@@ -657,8 +657,9 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
 - `keycloak.realm.themeCssUrl` (`KC_THEME_CSS_URL`, `/api/keycloak-theme` of the Dashboard by default) gives the
   login pages and the Account console of Keycloak the look of Databox (organisation theme and logo). It is passed
   only when the Dashboard is enabled, which serves it, and must be reachable by the browsers that open Keycloak.
-  It replaces `keycloak.realm.loginCssBackground` and `keycloak.realm.loginCssLogoBackground`, kept for a Keycloak
-  image that does not know it yet.
+  `keycloak.realm.loginCssBackground` and `keycloak.realm.loginCssLogoBackground` are now empty by default: when set,
+  they override the background and the logo of this stylesheet. Empty them if you kept the former defaults
+  (`#f1f1f1` and `url('../../img/logo.png') no-repeat 40% 65%`), or the theme loses its own background and logo.
 
 ### Phrasea 4.x → 5.0 data
 
