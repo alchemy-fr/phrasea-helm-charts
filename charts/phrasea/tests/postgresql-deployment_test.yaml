@@ -1,0 +1,33 @@
+suite: PostgreSQL
+templates:
+  - postgresql/postgresql-deployment.yaml
+  - postgresql/postgresql-secret.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: mounts the directory of the volume where the image keeps a data directory per major version
+    template: postgresql/postgresql-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /var/lib/postgresql
+              subPath: ps_data
+
+  - it: mounts the whole volume when it does not outlive the pod
+    template: postgresql/postgresql-deployment.yaml
+    set:
+      postgresql.persistence.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /var/lib/postgresql
+
+  - it: leaves the location of the data directory to the image
+    template: postgresql/postgresql-secret.yaml
+    asserts:
+      - notExists:
+          path: stringData.PGDATA

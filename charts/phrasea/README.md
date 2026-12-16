@@ -586,11 +586,41 @@ fresh install.
 `document_to_pdf`: a rendition definition asking for more is refused. `databox.api.config.exportDownloadConcurrency`
 (8) sets the files an export downloads at once.
 
+`databox.api.config.fileTypeFamilies` (`FILE_TYPE_FAMILIES`) forces the family of the renditions (`image`, `animation`,
+`video`, `audio`, `document`, `unknown`) of some MIME types, for a type Databox does not know or to send a type to
+other transformations: `application/x-xfig(unknown),application/vnd.visio(document)`. An invalid entry stops the API
+and workers at boot. Run `bin/console fos:elastica:populate` after changing it, for the `@family` attribute of the
+existing assets.
+
 `databox.api.config.searchHighlight` trades the cost of the asset search highlight against its precision: by default
 only the attribute fields the query searches are highlighted, without fuzziness. `enabled: false` disables it,
 `allAttributes: true` highlights every attribute field (`attrs.*`), `fuzziness` (`none`, `query` or an Elasticsearch
 fuzziness such as `1` or `AUTO:5,100`) and `prefixLength` tune the approximate words highlighted, and
 `maxAnalyzedOffset` caps the characters of each value analyzed (`0`: the index setting).
+
+### RabbitMQ delivery timeouts
+
+RabbitMQ closes the channel of a worker and redelivers its message when it is not acknowledged within the delivery
+timeout of its queue (30 minutes by default). After Phrasea 5.0, the configurator migrate Job sets a
+`consumer-timeout` policy per queue on the databox, expose and uploader vhosts, from 1 minute (`p1`, `p2`) to 4 hours
+(`heavy`…) and 24 hours (`task`): see `doc/tech/Databox/workers.md` in the Phrasea repository for the defaults.
+
+`rabbitmq.consumerTimeouts` (`RABBITMQ_CONSUMER_TIMEOUTS`) overrides them: entries separated by spaces,
+`<application>/<queue>=<seconds>`, `<application>/*=<seconds>` for the queues not listed, `0` for no policy.
+
+```yaml
+rabbitmq:
+  consumerTimeouts: "databox/heavy_low=28800 expose/p1=7200"
+```
+
+- RabbitMQ only accepts these policies from 3.12: on an older server (external, or a `rabbitmq.image` kept on a former
+  version, see [RabbitMQ 3.7 → 3.13](#rabbitmq-37--313)), the configurator migrate Job fails with "RabbitMQ X is not
+  supported". Upgrade it first.
+- Raising `databox.api.config.maxRenditionBuildTime` may require raising the timeouts of `heavy`, `heavy_low` and their
+  bulk counterparts.
+- Only the policy with the highest priority applies to a queue, and the ones of the configurator have priorities 0
+  and 1: add `consumer-timeout` to your own policies on these vhosts.
+- Without `configurator.configure.rabbitmq`, no policy is set: set them yourself.
 
 ### Private network calls
 
@@ -614,6 +644,23 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   to `documentation.baseUrl` when `documentation.enabled`), each hidden while its URL is empty.
 - `<app>.api.phpFpm` sizes the PHP-FPM pool of the API pods (12 processes by default, for a 2Gi pod): keep
   `maxChildren` x 132M + 256M of opcache under the memory limit of the pod.
+- `stack.cookieDomain` (`PHRASEA_COOKIE_DOMAIN`, `stack.domain` by default) is the parent domain of the clients, on
+  which the theme and the light / dark appearance chosen in one of them are shared with the others through cookies.
+  Set it to the common parent of your client hostnames when they are not under `stack.domain`, or empty it to let each
+  client keep its own choice.
+- `databox.desktopApp` configures Databox Desktop, the desktop app behind "Open on my computer": the configurator
+  creates its public OAuth client `databox.desktopApp.clientId` (`databox-desktop`, PKCE, loopback redirect; empty: no
+  client), and `databox.desktopApp.downloadUrl` is the download page offered when the app is not installed.
+- `databox.client.ticketing.jira.defaultAssignee` proposes an assignee in the "Report an issue" form: an email or a
+  JIRA id.
+- The realm is now displayed as "Phrasea Identity" (`keycloak.realm.htmlDisplayName`), applied by the configurator at
+  the next install or upgrade.
+
+### Server-Timing header
+
+`serverTiming.enabled` (`SERVER_TIMING_ENABLED`, false by default) makes the PHP APIs send a `Server-Timing` header
+(`app`, and `es` for Databox) and log these timings with their "Slow request" entries; `serverTiming.db` adds `db`,
+the time and number of the SQL queries. Up to Phrasea 5.0 the APIs always sent this header: enable it to keep it.
 
 ### Soketi → Sockudo
 
@@ -682,6 +729,16 @@ API (`_security/user/elastic/_password`).
 
 With an external cluster (`elasticsearch.enabled: false`), nothing is created: set `elasticsearch.username` and
 `elasticsearch.password` to an existing user, or empty both for a cluster without authentication.
+
+### PostgreSQL 18
+
+The applications declare PostgreSQL 18 to Doctrine and run on PostgreSQL 12 or later. An external PostgreSQL
+(`postgresql.enabled: false`) must be 12 at least, 18 is recommended.
+
+The default `postgresql.image` is now `postgres:18.7-alpine`. This image keeps its data in
+`/var/lib/postgresql/18/docker`: the chart mounts the `postgresql.persistence.subPath` directory of its volume on
+`/var/lib/postgresql` (formerly on `/var/lib/postgresql/data`) and no longer sets `PGDATA`. `postgresql.image` must be
+an official image of PostgreSQL 18 or later.
 
 ### RabbitMQ 3.7 → 3.13
 

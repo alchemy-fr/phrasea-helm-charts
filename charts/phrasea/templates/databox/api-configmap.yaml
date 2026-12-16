@@ -8,6 +8,7 @@ data:
   S3_REQUEST_SIGNATURE_TTL: {{ .requestSignatureTtl | quote }}
   AUDIT_LOG_RETENTION_DAYS: {{ .auditLogRetentionDays | quote }}
   DATABOX_MAX_RENDITION_BUILD_TIME: {{ .maxRenditionBuildTime | quote }}
+  FILE_TYPE_FAMILIES: {{ .fileTypeFamilies | default "" | quote }}
   EXPORT_DOWNLOAD_CONCURRENCY: {{ .exportDownloadConcurrency | quote }}
   SEARCH_HIGHLIGHT_ENABLED: {{ .searchHighlight.enabled | quote }}
   SEARCH_HIGHLIGHT_ALL_ATTRIBUTES: {{ .searchHighlight.allAttributes | quote }}

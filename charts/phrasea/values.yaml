@@ -24,6 +24,10 @@ stack:
   # Shifts every periodic task of the schedulers (databox, expose, uploader) by this number of seconds,
   # so that several stacks sharing the same resources do not run them at the same time
   schedulerOffset: 0
+  # Parent domain common to the clients (Databox, Expose, Uploader, Dashboard), on which the theme and appearance chosen
+  # in one of them are shared with the others, through cookies (PHRASEA_COOKIE_DOMAIN): every client hostname must be
+  # under it. Empty: each client keeps its own choice
+  cookieDomain: "{{ .Values.stack.domain }}"
 
 
 # Override full name of the deployed resources (e.g., phrasea-stg) useful for multiple certbot in the same cluster.
@@ -130,7 +134,7 @@ security:
     # Sentry when the frontend Sentry is enabled. List the sources below before enforcing it.
     reportOnly: true
     # Extra sources (space separated) the client pages may load files from or connect to (CDN other than the
-    # CloudFront URLs, external logo…)
+    # CloudFront URLs, external logo, fonts…)
     extraSources: ""
 
 # NetworkPolicies: each component of the release only accepts its legitimate clients, and the data stores only reach
@@ -232,7 +236,7 @@ interactivePod:
 keycloak:
   realm:
     name: phrasea
-    htmlDisplayName: "<div style=\"font-size: 18px; text-transform: none; color: #000000\"><span>Phrasea Auth</span></div>"
+    htmlDisplayName: "<div style=\"font-size: 18px; text-transform: none; color: #000000\"><span>Phrasea Identity</span></div>"
     supportedLocales: "en,fr"
     defaultLocale: en
     loginRegistrationAllowed: false
@@ -381,6 +385,10 @@ databox:
       # Highest `timeout` (seconds) a rendition definition may set (ffmpeg modules, document_to_pdf), also the default
       # timeout of the ffmpeg modules
       maxRenditionBuildTime: 3600
+      # Family of the renditions forced for some MIME types, "mime/type(family),…" with family one of image, animation,
+      # video, audio, document, unknown, e.g. "application/x-xfig(unknown),application/vnd.visio(document)". An invalid
+      # entry stops the API and workers at boot
+      fileTypeFamilies: ""
       # Files an export downloads at once (1 downloads them one by one)
       exportDownloadConcurrency: 8
       # Highlight of the matched words in the asset search: on a large index it may cost far more than the search itself
@@ -492,6 +500,9 @@ databox:
         labels: databox
         # 3 for JIRA Cloud, 2 for Server/Data Center
         apiVersion: "3"
+        # Assignee proposed by default in the form: an email (looked up in JIRA) or a JIRA id (accountId on Cloud,
+        # username on Server/Data Center). Empty: none
+        defaultAssignee:
   worker:
     replicas: 1
     # Supervisor programs of the worker (WORKER_PRIORITIES), separated by spaces: each one lists its Messenger
@@ -648,6 +659,13 @@ databox:
   # Leave empty to disable.
   exposeIntegration:
     clientId: expose-integration
+  # Databox Desktop: the desktop app opening and editing the assets locally ("Open on my computer")
+  desktopApp:
+    # OAuth client of the app, created by the configurator (public client, PKCE, loopback redirect). Empty: no client
+    clientId: databox-desktop
+    # Download page of the app, offered when "Open on my computer" opens nothing (DATABOX_DESKTOP_APP_URL). Empty: not
+    # offered
+    downloadUrl: ""
 
 expose:
   enabled: true
@@ -1059,7 +1077,9 @@ mailer:
 
 postgresql:
   enabled: true
-  image: postgres:14.4-alpine
+  # An official image of PostgreSQL 18 or later: older ones keep their data outside the directory mounted by the chart.
+  # An external PostgreSQL must be 12 or later, 18 is recommended.
+  image: postgres:18.7-alpine
   externalSecretName:
   host: postgresql
   port: 5432
@@ -1081,6 +1101,7 @@ postgresql:
     annotations: {}
     accessMode: ReadWriteOnce
     size: 10Gi
+    # Directory of the volume mounted on /var/lib/postgresql, where the image keeps its data in <major>/docker
     subPath: ps_data
 
 redis:
@@ -1108,6 +1129,12 @@ rabbitmq:
   ssl: false
   password: '__CHANGE_ME_yUZV7fEAnb$u4dqFchQDz'
   erlangCookie: 'H#75$3CjoTKn3129DNwcqlHvhfqs15'
+  # Delivery acknowledgement timeouts of the application queues, overriding the default of each queue. The configurator
+  # sets them as "consumer-timeout" policies (with configurator.configure.rabbitmq, RabbitMQ 3.12 or later): entries
+  # separated by spaces, "<application>/<queue>=<seconds>", "<application>/*=<seconds>" for the queues not listed, 0 for
+  # no policy (server default), e.g. "databox/heavy_low=28800 expose/p1=7200". See "RabbitMQ delivery timeouts" in the
+  # README.
+  consumerTimeouts: ""
   epmdPort: 55950
   nodeName: rabbit@rabbitmq
   # Override global resourceQuota for this service (true/false), defaults to global value
@@ -1480,6 +1507,13 @@ parade:
 newrelic:
   enabled: false
   licenceKey: ~
+
+# Server-Timing header of the PHP APIs (app, es) and backend timings in their "Slow request" log, HTTP requests only
+serverTiming:
+  # false: nothing is timed
+  enabled: false
+  # Adds "db" to the Server-Timing: time and number of the SQL queries. Needs enabled
+  db: false
 
 sentry:
   environment: prod
