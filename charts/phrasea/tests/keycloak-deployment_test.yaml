@@ -1,0 +1,45 @@
+suite: Keycloak Deployment
+templates:
+  - keycloak/keycloak-deployment.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: gives Keycloak the stylesheet of the Dashboard by default
+    set:
+      dashboard.baseUrl: https://dashboard.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+            value: https://dashboard.example.com/api/keycloak-theme
+
+  - it: takes a custom stylesheet URL
+    set:
+      keycloak.themeCssUrl: https://cdn.example.com/keycloak.css
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+            value: https://cdn.example.com/keycloak.css
+
+  - it: keeps the former look when the URL is empty
+    set:
+      keycloak.themeCssUrl: ""
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+          any: true
+
+  - it: keeps the former look when the Dashboard is disabled
+    set:
+      dashboard.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+          any: true

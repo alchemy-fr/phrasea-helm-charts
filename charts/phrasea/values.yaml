@@ -289,6 +289,10 @@ keycloak:
   # pods, as in security.trustedProxies (Keycloak does not understand REMOTE_ADDR, hence its own value).
   # Empty: trust any source.
   proxyTrustedAddresses:
+  # Stylesheet of the login pages and Account console (KC_THEME_CSS_URL), served by the Dashboard and loaded by the
+  # browsers: the look of Databox with the organisation theme and logo. Only set when the Dashboard is enabled.
+  # Empty: Keycloak keeps its former look (realm.loginCssBackground, realm.loginCssLogoBackground).
+  themeCssUrl: "{{ .Values.dashboard.baseUrl }}/api/keycloak-theme"
   ingress:
     enabled: true
     annotations:
