@@ -654,6 +654,11 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   JIRA id.
 - The realm is now displayed as "Phrasea Identity" (`keycloak.realm.htmlDisplayName`), applied by the configurator at
   the next install or upgrade.
+- `keycloak.realm.themeCssUrl` (`KC_THEME_CSS_URL`, `/api/keycloak-theme` of the Dashboard by default) gives the
+  login pages and the Account console of Keycloak the look of Databox (organisation theme and logo). It is passed
+  only when the Dashboard is enabled, which serves it, and must be reachable by the browsers that open Keycloak.
+  It replaces `keycloak.realm.loginCssBackground` and `keycloak.realm.loginCssLogoBackground`, kept for a Keycloak
+  image that does not know it yet.
 
 ### Server-Timing header
 

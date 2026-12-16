@@ -256,6 +256,11 @@ keycloak:
     userEventExpiration: "1296000"
     adminEventEnabled: true
     adminEventExpiration: "1296000"
+    # Stylesheet of the login pages and Account console (KC_THEME_CSS_URL), served by the Dashboard client: the look of
+    # Databox with the organisation theme and logo. Passed only when the Dashboard is enabled; empty: Keycloak keeps its
+    # former look.
+    themeCssUrl: "{{ tpl .Values.dashboard.baseUrl . }}/api/keycloak-theme"
+    # Replaced by themeCssUrl, kept for a Keycloak image that does not know it yet
     loginCssBackground: "#f1f1f1"
     loginCssLogoBackground: "url('../../img/logo.png') no-repeat 40% 65%"
     loginDisplayDashboardLink: true
