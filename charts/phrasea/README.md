@@ -660,6 +660,23 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   It replaces `keycloak.realm.loginCssBackground` and `keycloak.realm.loginCssLogoBackground`, kept for a Keycloak
   image that does not know it yet.
 
+### Phrasea 4.x → 5.0 data
+
+- Back up the databox, expose and uploader databases first: several migrations of Phrasea 5.0 are irreversible.
+- Once the migrate Jobs are done, recompute the collection access table, then rebuild the indexes (see
+  [Elasticsearch 7.17 → 9](#elasticsearch-717--9)), from the interactive pod or a databox worker pod. A migration
+  deletes the "everyone" rows of this table and only the recomputation brings back the valid ones: until then, the
+  collections shared with everyone are missing from the collection tree of the users who do not reach them otherwise.
+
+  ```bash
+  bin/console app:collection:recompute-access
+  ```
+
+- The APIs only accept the access tokens whose audience includes their application. The migrate Jobs give the clients
+  of the stack the client scope of each API (`databox-api`, `expose-api`, `uploader-api`); the Keycloak clients
+  created by hand (scripts, MCP clients, integrations…) must get it as a default client scope, otherwise their calls
+  answer `401 Invalid token.`
+
 ### Server-Timing header
 
 `serverTiming.enabled` (`SERVER_TIMING_ENABLED`, false by default) makes the PHP APIs send a `Server-Timing` header
