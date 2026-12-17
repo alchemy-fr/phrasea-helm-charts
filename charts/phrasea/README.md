@@ -614,8 +614,11 @@ rabbitmq:
 ```
 
 - RabbitMQ only accepts these policies from 3.12: on an older server (external, or a `rabbitmq.image` kept on a former
-  version, see [RabbitMQ 3.7 → 3.13](#rabbitmq-37--313)), the configurator migrate Job fails with "RabbitMQ X is not
+  version, see [RabbitMQ 3.7 → 4.3](#rabbitmq-37--43)), the configurator migrate Job fails with "RabbitMQ X is not
   supported". Upgrade it first.
+- From 4.3, RabbitMQ only applies them to quorum queues: the queues of Phrasea are classic queues, so a message is no
+  longer redelivered after a delay, whatever its handling time, but stays with its worker until it is acknowledged or
+  its connection closes (a worker pod restarted). The policies are still set, without effect.
 - Raising `databox.api.config.maxRenditionBuildTime` may require raising the timeouts of `heavy`, `heavy_low` and their
   bulk counterparts.
 - Only the policy with the highest priority applies to a queue, and the ones of the configurator have priorities 0
@@ -765,26 +768,67 @@ The default `postgresql.image` is now `postgres:18.7-alpine`. This image keeps i
 `/var/lib/postgresql` (formerly on `/var/lib/postgresql/data`) and no longer sets `PGDATA`. `postgresql.image` must be
 an official image of PostgreSQL 18 or later.
 
-### RabbitMQ 3.7 → 3.13
+### RabbitMQ 3.7 → 4.3
 
-The default `rabbitmq.image` is now `rabbitmq:3.13.7-management`. RabbitMQ cannot start a 3.13 node
-on data written by 3.7: an existing stack must either keep its current image or upgrade step by step.
+The default `rabbitmq.image` is now `rabbitmq:4.3.9-management`. The applications and the configurator work with it
+as they are (durable queues only, no global prefetch, no `rabbitmq.conf` key removed by 4.x), with one change of
+behaviour: RabbitMQ 4.3 no longer applies the delivery timeouts to classic queues, see
+[RabbitMQ delivery timeouts](#rabbitmq-delivery-timeouts).
 
-To keep the previous version:
+A stack running another version can not just change the image and upgrade:
 
-```yaml
-rabbitmq:
-  image: rabbitmq:3.7.14-management
-```
+- RabbitMQ 4.3 only starts on the data of a 4.2 node whose feature flags are all enabled, `khepri_db` included: on
+  the volume of an older version, its pod restarts in a loop.
+- The configurator migrate Job runs as a pre-upgrade hook, against the RabbitMQ in place before the upgrade: it fails
+  when that one is older than 3.12, or stopped.
 
-To upgrade, run one `helm upgrade` per version below, enabling all the feature flags before moving to the next one:
+Since the queues only hold pending work, the simplest is to start RabbitMQ 4.3 on an empty volume, with the stack
+stopped, then to upgrade the release:
+
+1. With the stack closed to its users, let the workers empty every queue of every vhost, the `delay_*` queues (pending
+   retries) included, then scale the worker Deployments to 0 and check that nothing is left:
+
+   ```bash
+   for vhost in databox expose uploader s3events; do
+     kubectl exec deploy/rabbitmq -- rabbitmqctl list_queues -p "$vhost" name messages messages_unacknowledged
+   done
+   ```
+
+2. Stop RabbitMQ and empty its volume:
+
+   ```bash
+   claim=$(kubectl get deploy/rabbitmq -o jsonpath='{.spec.template.spec.volumes[0].persistentVolumeClaim.claimName}')
+   kubectl scale deploy/rabbitmq --replicas=0
+   kubectl run rabbitmq-wipe --rm -i --restart=Never --image=busybox --overrides='{"spec": {
+     "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "'"$claim"'"}}],
+     "containers": [{"name": "rabbitmq-wipe", "image": "busybox", "command": ["rm", "-rf", "/var/lib/rabbitmq/mnesia"],
+       "volumeMounts": [{"name": "data", "mountPath": "/var/lib/rabbitmq"}]}]}}'
+   ```
+
+3. Start RabbitMQ 4.3 on it: the node creates the `rabbitmq.user` again, without any vhost yet.
+
+   ```bash
+   kubectl set image deploy/rabbitmq rabbitmq=rabbitmq:4.3.9-management
+   kubectl scale deploy/rabbitmq --replicas=1
+   kubectl rollout status deploy/rabbitmq
+   ```
+
+4. Upgrade the release with `rabbitmq.image` on 4.3: the configurator creates the vhosts, their permissions, the
+   `s3events` exchange and queue and the policies (`configurator.configure.rabbitmq`), then the applications declare
+   their own exchanges and queues.
+
+To keep the messages instead, upgrade the node one minor version after the other, enabling all the feature flags
+before the next one, with `kubectl set image` as in step 3 (a `helm upgrade` would run the configurator against a
+server it may refuse), then upgrade the release:
 
 ```bash
-# for each image: 3.8.35, 3.9.29, 3.10.25, 3.11.28, 3.12.14, 3.13.7 (all "-management")
-helm upgrade ... --set rabbitmq.image=rabbitmq:3.8.35-management
+# for each image after the current one: 3.8.35, 3.9.29, 3.10.25, 3.11.28, 3.12.14, 3.13.7, 4.2.9, 4.3.9
+# (all "-management"; 4.2 accepts the data of 3.13)
+kubectl set image deploy/rabbitmq rabbitmq=rabbitmq:3.8.35-management
 kubectl rollout status deploy/rabbitmq
 kubectl exec deploy/rabbitmq -- rabbitmqctl enable_feature_flag all
+# on 4.2.9, before 4.3.9
+kubectl exec deploy/rabbitmq -- rabbitmqctl enable_feature_flag khepri_db
 ```
 
-Alternatively, once every queue is drained (workers scaled down), the RabbitMQ PVC can be deleted;
-the configurator must then be run again to recreate the vhosts (`configurator.configure.rabbitmq`).
+An external RabbitMQ (`rabbitmq.enabled: false`) must be 3.12 at least, 4.3 is recommended.

@@ -1128,8 +1128,9 @@ redis:
 rabbitmq:
   enabled: true
   consoleUrl: "http://rabbitmq:15672"
-  # Upgrading from 3.7: see the chart README (RabbitMQ cannot jump directly from 3.7 to 3.13)
-  image: rabbitmq:3.13.7-management
+  # Upgrading from an older version: see the chart README (RabbitMQ 4.3 only starts on the data of a 4.2 node, or on an
+  # empty volume)
+  image: rabbitmq:4.3.9-management
   externalSecretName:
   host: rabbitmq
   port: 5672
@@ -1140,8 +1141,8 @@ rabbitmq:
   # Delivery acknowledgement timeouts of the application queues, overriding the default of each queue. The configurator
   # sets them as "consumer-timeout" policies (with configurator.configure.rabbitmq, RabbitMQ 3.12 or later): entries
   # separated by spaces, "<application>/<queue>=<seconds>", "<application>/*=<seconds>" for the queues not listed, 0 for
-  # no policy (server default), e.g. "databox/heavy_low=28800 expose/p1=7200". See "RabbitMQ delivery timeouts" in the
-  # README.
+  # no policy (server default), e.g. "databox/heavy_low=28800 expose/p1=7200". RabbitMQ 4.3 no longer applies them to
+  # the classic queues of Phrasea. See "RabbitMQ delivery timeouts" in the README.
   consumerTimeouts: ""
   epmdPort: 55950
   nodeName: rabbit@rabbitmq
