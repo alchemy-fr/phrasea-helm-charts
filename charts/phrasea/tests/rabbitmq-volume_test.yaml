@@ -49,6 +49,15 @@ tests:
           path: metadata.name
           value: phrasea-rabbitmq-4.3
 
+  - it: keeps a generation 0 written as a number
+    set:
+      rabbitmq.persistence.generation: 0
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: phrasea-rabbitmq-0
+
   - it: ignores the generation with an existing claim
     set:
       rabbitmq.persistence.existingClaim: rabbitmq-data

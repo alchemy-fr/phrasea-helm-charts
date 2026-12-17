@@ -187,7 +187,10 @@ with rabbitmq.persistence.generation when set. Empty without persistence.
 {{- if .existingClaim }}
 {{- .existingClaim }}
 {{- else }}
-{{- $generation := toString (.generation | default "") }}
+{{- $generation := "" }}
+{{- if not (kindIs "invalid" .generation) }}
+{{- $generation = toString .generation }}
+{{- end }}
 {{- if and $generation (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $generation)) }}
 {{- fail (printf "rabbitmq.persistence.generation %q: lowercase letters, digits, \"-\" and \".\" only, each part between two dots starting and ending with a letter or a digit" $generation) }}
 {{- end }}
