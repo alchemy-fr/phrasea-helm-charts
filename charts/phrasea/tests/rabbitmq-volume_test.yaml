@@ -70,6 +70,39 @@ tests:
       - failedTemplate:
           errorPattern: 'rabbitmq.persistence.generation "4_3"'
 
+  - it: refuses an empty part between two dots
+    set:
+      rabbitmq.persistence.generation: "4..3"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: 'rabbitmq.persistence.generation "4..3"'
+
+  - it: refuses a part starting with a hyphen
+    set:
+      rabbitmq.persistence.generation: "4.-3"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: 'rabbitmq.persistence.generation "4.-3"'
+
+  - it: refuses a generation making the volume name too long
+    set:
+      rabbitmq.persistence.generation: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: 'longer than 253 characters'
+
+  - it: takes a generation of several parts
+    set:
+      rabbitmq.persistence.generation: "4.3.9-b"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: phrasea-rabbitmq-4.3.9-b
+
   - it: configures RabbitMQ before the upgrade on a first installation
     template: migrate-jobs.yaml
     documentSelector:

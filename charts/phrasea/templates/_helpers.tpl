@@ -188,10 +188,14 @@ with rabbitmq.persistence.generation when set. Empty without persistence.
 {{- .existingClaim }}
 {{- else }}
 {{- $generation := toString (.generation | default "") }}
-{{- if and $generation (not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" $generation)) }}
-{{- fail (printf "rabbitmq.persistence.generation %q: lowercase letters, digits, \"-\" and \".\" only, starting and ending with a letter or a digit" $generation) }}
+{{- if and $generation (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $generation)) }}
+{{- fail (printf "rabbitmq.persistence.generation %q: lowercase letters, digits, \"-\" and \".\" only, each part between two dots starting and ending with a letter or a digit" $generation) }}
 {{- end }}
-{{- printf "%s-rabbitmq" (include "ps.fullname" $) }}{{ if $generation }}-{{ $generation }}{{ end }}
+{{- $claim := printf "%s-rabbitmq%s" (include "ps.fullname" $) (ternary (printf "-%s" $generation) "" (ne $generation "")) }}
+{{- if gt (len $claim) 253 }}
+{{- fail (printf "rabbitmq.persistence.generation %q: the volume name %q is longer than 253 characters" $generation $claim) }}
+{{- end }}
+{{- $claim }}
 {{- end }}
 {{- end }}
 {{- end }}
