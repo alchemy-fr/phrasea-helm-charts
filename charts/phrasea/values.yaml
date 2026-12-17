@@ -1161,6 +1161,11 @@ rabbitmq:
   persistence:
     enabled: true
     existingClaim:
+    # Suffix of the PersistentVolumeClaim of the chart (phrasea-rabbitmq-<generation> with the default fullnameOverride),
+    # ignored with existingClaim. Changing it starts RabbitMQ on a new empty volume and deletes the former one with its
+    # messages: the way to change of RabbitMQ version once the queues are drained, see "RabbitMQ 3.7 → 4.3" in the
+    # README. Lowercase letters, digits, "-" and ".".
+    generation: ""
     storageClass:
     annotations: {}
     accessMode: ReadWriteOnce

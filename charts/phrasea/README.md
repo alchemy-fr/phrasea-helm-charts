@@ -286,8 +286,8 @@ component allows its clients, designated by their `phrasea.alchemy.fr/role` (and
 
 Every other pod of the release (workers, schedulers, indexer, Jobs, interactive pod) accepts no connection. The
 applications reach each other, and MinIO (`S3_ENDPOINT`), through their public URLs: these requests come from the
-ingress controller, already allowed. The migrate hook Jobs (`<app>-migrate`, `configurator-migrate`) run under the policies
-already installed, with the `php` role. The Elasticsearch sub-chart keeps its own `networkPolicy` disabled: the chart
+ingress controller, already allowed. The migrate hook Jobs (`<app>-migrate`, `configurator-migrate`,
+`configurator-post-upgrade`) run under the policies already installed, with the `php` role. The Elasticsearch sub-chart keeps its own `networkPolicy` disabled: the chart
 renders the `elasticsearch` policy, selecting the pods by `app: <clusterName>-<nodeGroup>` and `release`.
 
 With `networkPolicy.restrictDataStoresEgress` (the default), `postgresql`, `redis`, `rabbitmq`, `minio`,
@@ -389,11 +389,11 @@ database holding tables but no recorded migration is only completed when its sch
 installation interrupted after the schema creation), and refused otherwise. An installation killed during the schema
 creation itself is refused too: drop that database (it holds no data yet) and run the Job again.
 
-| Operation      | Helm hook      | Enabled by                                |
-|----------------|----------------|-------------------------------------------|
-| `helm install` | `post-install` | `stack.running` and `stack.runSetups`     |
-| `helm upgrade` | `pre-upgrade`  | `stack.running` and `stack.runMigrations` |
-| `helm upgrade` | `post-upgrade` | same, the configurator only               |
+| Operation      | Helm hook      | Enabled by                                                |
+|----------------|----------------|-----------------------------------------------------------|
+| `helm install` | `post-install` | `stack.running` and `stack.runSetups`                     |
+| `helm upgrade` | `pre-upgrade`  | `stack.running` and `stack.runMigrations`                 |
+| `helm upgrade` | `post-upgrade` | same, the configurator only (`configurator-post-upgrade`) |
 
 - On install the Jobs are `post-install` hooks: a Helm `pre-install` hook runs before any resource of the release
   exists and cannot reach the infrastructure embedded in the chart. They run after `elasticsearch-setup` (-5), before
@@ -405,9 +405,14 @@ creation itself is refused too: drop that database (it holds no data yet) and ru
 - Each Job waits for PostgreSQL (and Elasticsearch on a Databox installation) up to `stack.migrations.waitTimeout`
   seconds (`MIGRATE_WAIT_TIMEOUT`), then fails. The configurator waits for the services it provisions (RabbitMQ, S3,
   Keycloak) up to `configurator.serviceWaitTimeout` seconds.
-- On upgrade the configurator runs a second time, as a `post-upgrade` hook: a `pre-upgrade` hook still reads the
-  ConfigMaps and Secrets of the previous release, so only that second run pushes the values changed by the upgrade
-  (URLs, mailer, credentials...) to Keycloak, RabbitMQ and the buckets.
+- On upgrade the configurator runs a second time, as a `post-upgrade` hook (`configurator-post-upgrade` Job): a
+  `pre-upgrade` hook still reads the ConfigMaps and Secrets of the previous release, so only that second run pushes
+  the values changed by the upgrade (URLs, mailer, credentials...) to Keycloak, RabbitMQ and the buckets.
+- When the upgrade starts the embedded RabbitMQ on a new volume (`rabbitmq.persistence.generation` changed, see
+  [RabbitMQ 3.7 → 4.3](#rabbitmq-37--43)), the `pre-upgrade` run leaves RabbitMQ alone: the RabbitMQ in place is about
+  to be replaced by an empty one, and may be a version the configurator refuses. The `post-upgrade` run configures the
+  new one. The chart reads the running RabbitMQ Deployment to know it (`lookup`), which `helm template` and
+  `--dry-run` can not do.
 
 ## Similarity search, face recognition and text extraction
 
@@ -448,7 +453,8 @@ Roles:
 
 - `php`: the PHP pods of the applications and of the configurator, which reach PostgreSQL, RabbitMQ, Redis,
   Keycloak...: `<app>-api-php`, `<app>-worker*`, `<app>-scheduler`, the migrate Jobs (`<app>-migrate`,
-  `configurator-migrate`), the `<app>-import-fixtures` and `create-databox-uploader-target` Jobs,
+  `configurator-migrate`, `configurator-post-upgrade`), the `<app>-import-fixtures` and `create-databox-uploader-target`
+  Jobs,
   the `matomo-phraseanet-sync` CronJob;
 - `nginx`: `<app>-api-nginx`;
 - `client`: `databox-client`, `expose-client`, `uploader-client`, `dashboard`, `phrasea-documentation`;
@@ -775,18 +781,12 @@ as they are (durable queues only, no global prefetch, no `rabbitmq.conf` key rem
 behaviour: RabbitMQ 4.3 no longer applies the delivery timeouts to classic queues, see
 [RabbitMQ delivery timeouts](#rabbitmq-delivery-timeouts).
 
-A stack running another version can not just change the image and upgrade:
-
-- RabbitMQ 4.3 only starts on the data of a 4.2 node whose feature flags are all enabled, `khepri_db` included: on
-  the volume of an older version, its pod restarts in a loop.
-- The configurator migrate Job runs as a pre-upgrade hook, against the RabbitMQ in place before the upgrade: it fails
-  when that one is older than 3.12, or stopped.
-
-Since the queues only hold pending work, the simplest is to start RabbitMQ 4.3 on an empty volume, with the stack
-stopped, then to upgrade the release:
+RabbitMQ 4.3 only starts on the data of a 4.2 node whose feature flags are all enabled, `khepri_db` included: on the
+volume of an older version, its pod restarts in a loop. Since the queues only hold pending work, the simplest is to
+start it on a new volume, with `rabbitmq.persistence.generation`:
 
 1. With the stack closed to its users, let the workers empty every queue of every vhost, the `delay_*` queues (pending
-   retries) included, then scale the worker Deployments to 0 and check that nothing is left:
+   retries) included:
 
    ```bash
    for vhost in databox expose uploader s3events; do
@@ -794,32 +794,27 @@ stopped, then to upgrade the release:
    done
    ```
 
-2. Stop RabbitMQ and empty its volume:
+2. Upgrade the release with a new `rabbitmq.persistence.generation`, `rabbitmq.image` left to its default:
 
-   ```bash
-   claim=$(kubectl get deploy/rabbitmq -o jsonpath='{.spec.template.spec.volumes[0].persistentVolumeClaim.claimName}')
-   kubectl scale deploy/rabbitmq --replicas=0
-   kubectl run rabbitmq-wipe --rm -i --restart=Never --image=busybox --overrides='{"spec": {
-     "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "'"$claim"'"}}],
-     "containers": [{"name": "rabbitmq-wipe", "image": "busybox", "command": ["rm", "-rf", "/var/lib/rabbitmq/mnesia"],
-       "volumeMounts": [{"name": "data", "mountPath": "/var/lib/rabbitmq"}]}]}}'
+   ```yaml
+   rabbitmq:
+     persistence:
+       generation: "4.3"
    ```
 
-3. Start RabbitMQ 4.3 on it: the node creates the `rabbitmq.user` again, without any vhost yet.
+   - Helm creates the volume `phrasea-rabbitmq-4.3` (with the default `fullnameOverride`) and RabbitMQ 4.3 starts on
+     it, then Helm deletes the former volume and the messages left in it. A PersistentVolume whose reclaim policy is
+     `Retain` stays `Released`: delete it yourself.
+   - The `pre-upgrade` run of the configurator leaves RabbitMQ alone and the `post-upgrade` one creates the vhosts,
+     their permissions, the `s3events` exchange and queue and the policies: `stack.runMigrations` and
+     `configurator.configure.rabbitmq` must stay enabled. The workers fail to connect until then, and restart.
 
-   ```bash
-   kubectl set image deploy/rabbitmq rabbitmq=rabbitmq:4.3.9-management
-   kubectl scale deploy/rabbitmq --replicas=1
-   kubectl rollout status deploy/rabbitmq
-   ```
-
-4. Upgrade the release with `rabbitmq.image` on 4.3: the configurator creates the vhosts, their permissions, the
-   `s3events` exchange and queue and the policies (`configurator.configure.rabbitmq`), then the applications declare
-   their own exchanges and queues.
+The next RabbitMQ upgrades that can not reuse the data of the running version go the same way, with another
+generation. `rabbitmq.persistence.existingClaim` ignores the generation: point it to another, empty, claim instead.
 
 To keep the messages instead, upgrade the node one minor version after the other, enabling all the feature flags
-before the next one, with `kubectl set image` as in step 3 (a `helm upgrade` would run the configurator against a
-server it may refuse), then upgrade the release:
+before the next one, with `kubectl set image` (a `helm upgrade` would run the configurator against a server it may
+refuse, older than 3.12), then upgrade the release:
 
 ```bash
 # for each image after the current one: 3.8.35, 3.9.29, 3.10.25, 3.11.28, 3.12.14, 3.13.7, 4.2.9, 4.3.9

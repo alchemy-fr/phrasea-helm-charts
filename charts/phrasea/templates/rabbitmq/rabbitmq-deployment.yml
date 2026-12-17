@@ -27,7 +27,7 @@ spec:
       - name: data
       {{- if .persistence.enabled }}
         persistentVolumeClaim:
-          claimName: {{ .persistence.existingClaim | default (printf "%s-rabbitmq" (include "ps.fullname" $)) }}
+          claimName: {{ include "rabbitmq.claimName" $ }}
       {{- else }}
         emptyDir: {}
       {{- end }}
