@@ -86,11 +86,9 @@ spec:
             value: {{ tpl .baseUrl $ | quote }}
           - name: KC_DB
             value: postgres
-          {{- if $.Values.dashboard.enabled }}
-          {{- with tpl (tpl (.themeCssUrl | default "") $) $ }}
+          {{- if and .realm.themeCssUrl $.Values.dashboard.enabled }}
           - name: KC_THEME_CSS_URL
-            value: {{ . | quote }}
-          {{- end }}
+            value: {{ tpl .realm.themeCssUrl $ | quote }}
           {{- end }}
           - name: KC_LOGIN_CSS_BACKGROUND
             value: {{ .realm.loginCssBackground | quote }}

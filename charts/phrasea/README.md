@@ -655,12 +655,31 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
   JIRA id.
 - The realm is now displayed as "Phrasea Identity" (`keycloak.realm.htmlDisplayName`), applied by the configurator at
   the next install or upgrade.
-- `keycloak.themeCssUrl` (`KC_THEME_CSS_URL`, `<dashboard.baseUrl>/api/keycloak-theme` by default) gives the login
-  pages and the Account console of Keycloak the look of Databox (organisation theme and logo), from a stylesheet served
-  by the Dashboard: the browsers opening Keycloak must reach the Dashboard. When `stack.cookieDomain` also covers the
-  Keycloak hostname, these pages follow the theme and appearance chosen in the clients. Set only when the Dashboard is
-  enabled; empty it to keep the former look (`keycloak.realm.loginCssBackground` and `loginCssLogoBackground`), which
-  is also what a Keycloak image that predates this variable shows.
+- `keycloak.realm.themeCssUrl` (`KC_THEME_CSS_URL`, `/api/keycloak-theme` of the Dashboard by default) gives the
+  login pages and the Account console of Keycloak the look of Databox (organisation theme and logo). It is passed
+  only when the Dashboard is enabled, which serves it, and must be reachable by the browsers that open Keycloak.
+  When `stack.cookieDomain` also covers the Keycloak hostname, these pages follow the theme and appearance chosen in
+  the clients.
+  `keycloak.realm.loginCssBackground` and `keycloak.realm.loginCssLogoBackground` are now empty by default: when set,
+  they override the background and the logo of this stylesheet. Empty them if you kept the former defaults
+  (`#f1f1f1` and `url('../../img/logo.png') no-repeat 40% 65%`), or the theme loses its own background and logo.
+
+### Phrasea 4.x → 5.0 data
+
+- Back up the databox, expose and uploader databases first: several migrations of Phrasea 5.0 are irreversible.
+- Once the migrate Jobs are done, recompute the collection access table, then rebuild the indexes (see
+  [Elasticsearch 7.17 → 9](#elasticsearch-717--9)), from the interactive pod or a databox worker pod. A migration
+  deletes the "everyone" rows of this table and only the recomputation brings back the valid ones: until then, the
+  collections shared with everyone are missing from the collection tree of the users who do not reach them otherwise.
+
+  ```bash
+  bin/console app:collection:recompute-access
+  ```
+
+- The APIs only accept the access tokens whose audience includes their application. The migrate Jobs give the clients
+  of the stack the client scope of each API (`databox-api`, `expose-api`, `uploader-api`); the Keycloak clients
+  created by hand (scripts, MCP clients, integrations…) must get it as a default client scope, otherwise their calls
+  answer `401 Invalid token.`
 
 ### Server-Timing header
 

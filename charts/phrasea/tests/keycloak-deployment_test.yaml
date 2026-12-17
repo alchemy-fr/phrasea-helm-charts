@@ -1,22 +1,30 @@
-suite: Keycloak Deployment
+suite: Keycloak
 templates:
   - keycloak/keycloak-deployment.yaml
 values:
   - ../.dummy.values.yaml
 tests:
-  - it: gives Keycloak the stylesheet of the Dashboard by default
-    set:
-      dashboard.baseUrl: https://dashboard.example.com
+  - it: imports the stylesheet served by the Dashboard
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: KC_THEME_CSS_URL
-            value: https://dashboard.example.com/api/keycloak-theme
+            value: https://dashboard.local/api/keycloak-theme
+
+  - it: follows a Dashboard on another hostname
+    set:
+      dashboard.baseUrl: https://dash.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+            value: https://dash.example.com/api/keycloak-theme
 
   - it: takes a custom stylesheet URL
     set:
-      keycloak.themeCssUrl: https://cdn.example.com/keycloak.css
+      keycloak.realm.themeCssUrl: https://cdn.example.com/keycloak.css
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -24,9 +32,9 @@ tests:
             name: KC_THEME_CSS_URL
             value: https://cdn.example.com/keycloak.css
 
-  - it: keeps the former look when the URL is empty
+  - it: keeps the former look without the Dashboard
     set:
-      keycloak.themeCssUrl: ""
+      dashboard.enabled: false
     asserts:
       - notContains:
           path: spec.template.spec.containers[0].env
@@ -34,9 +42,9 @@ tests:
             name: KC_THEME_CSS_URL
           any: true
 
-  - it: keeps the former look when the Dashboard is disabled
+  - it: keeps the former look when the stylesheet is emptied
     set:
-      dashboard.enabled: false
+      keycloak.realm.themeCssUrl: ""
     asserts:
       - notContains:
           path: spec.template.spec.containers[0].env

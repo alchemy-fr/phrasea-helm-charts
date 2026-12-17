@@ -256,8 +256,16 @@ keycloak:
     userEventExpiration: "1296000"
     adminEventEnabled: true
     adminEventExpiration: "1296000"
-    loginCssBackground: "#f1f1f1"
-    loginCssLogoBackground: "url('../../img/logo.png') no-repeat 40% 65%"
+    # Stylesheet of the login pages and Account console (KC_THEME_CSS_URL), served by the Dashboard client: the look of
+    # Databox with the organisation theme and logo. Passed only when the Dashboard is enabled; empty: Keycloak keeps its
+    # former look.
+    themeCssUrl: "{{ tpl .Values.dashboard.baseUrl . }}/api/keycloak-theme"
+    # CSS background of the login pages (KC_LOGIN_CSS_BACKGROUND), overrides that of themeCssUrl when set
+    # e.g. "url(https://static.com/pattern.jpg) #f1f1f1 no-repeat center center fixed"
+    loginCssBackground: ""
+    # CSS background of the logo of the login pages (KC_LOGIN_CSS_LOGO_BACKGROUND), overrides that of themeCssUrl when
+    # set, e.g. "url(https://static.com/logo.svg) center/contain no-repeat"
+    loginCssLogoBackground: ""
     loginDisplayDashboardLink: true
   enabled: true
   # Built from https://github.com/alchemy-fr/phrasea-keycloak (no longer part of the Phrasea images)
@@ -289,10 +297,6 @@ keycloak:
   # pods, as in security.trustedProxies (Keycloak does not understand REMOTE_ADDR, hence its own value).
   # Empty: trust any source.
   proxyTrustedAddresses:
-  # Stylesheet of the login pages and Account console (KC_THEME_CSS_URL), served by the Dashboard and loaded by the
-  # browsers: the look of Databox with the organisation theme and logo. Only set when the Dashboard is enabled.
-  # Empty: Keycloak keeps its former look (realm.loginCssBackground, realm.loginCssLogoBackground).
-  themeCssUrl: "{{ .Values.dashboard.baseUrl }}/api/keycloak-theme"
   ingress:
     enabled: true
     annotations:
