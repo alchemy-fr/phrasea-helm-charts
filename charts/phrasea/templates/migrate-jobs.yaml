@@ -9,8 +9,11 @@ Elasticsearch). On upgrade it is a pre-upgrade hook, run with the new image befo
 The weights stay above elasticsearch-setup (-5), below create-databox-target (10) and the fixtures (15).
 
 A pre-upgrade hook reads the ConfigMaps and Secrets of the previous release (Helm only replaces them after it), so
-the configurator also runs as a post-upgrade hook: that run pushes the configuration of the new release to the
-services it provisions (Keycloak, RabbitMQ, the buckets).
+the configurator also runs as a post-upgrade hook (configurator-post-upgrade Job): that run pushes the configuration
+of the new release to the services it provisions (Keycloak, RabbitMQ, the buckets).
+
+When the upgrade starts the embedded RabbitMQ on a new volume (rabbitmq.persistence.generation), the pre-upgrade run
+leaves RabbitMQ alone (see "rabbitmq.volumeRenewed"): the post-upgrade run configures the new one.
 */ -}}
 {{- $hooks := list }}
 {{- if .Values.stack.runSetups }}
@@ -20,14 +23,29 @@ services it provisions (Keycloak, RabbitMQ, the buckets).
 {{- $hooks = append $hooks "pre-upgrade" }}
 {{- end }}
 {{- if and .Values.stack.running $hooks }}
+{{- $configuratorCtx := $ }}
+{{- if include "rabbitmq.volumeRenewed" $ }}
+{{- $configuratorCtx = merge (dict "skipRabbitmqConfigure" true) $ }}
+{{- end }}
 ---
 {{ include "migrate.job" (dict
   "glob" $
   "component" "configurator"
-  "hooks" (ternary (append $hooks "post-upgrade") $hooks .Values.stack.runMigrations)
+  "hooks" $hooks
+  "weight" 0
+  "container" (include "configurator.containerSpecs" $configuratorCtx)
+) }}
+{{- if .Values.stack.runMigrations }}
+---
+{{ include "migrate.job" (dict
+  "glob" $
+  "component" "configurator"
+  "name" "configurator-post-upgrade"
+  "hooks" (list "post-upgrade")
   "weight" 0
   "container" (include "configurator.containerSpecs" $)
 ) }}
+{{- end }}
 {{- range .Values._internal.services }}
 {{- $appName := . }}
 {{- with (index $.Values $appName) }}

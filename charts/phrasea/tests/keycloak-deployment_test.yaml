@@ -22,6 +22,16 @@ tests:
             name: KC_THEME_CSS_URL
             value: https://dash.example.com/api/keycloak-theme
 
+  - it: takes a custom stylesheet URL
+    set:
+      keycloak.realm.themeCssUrl: https://cdn.example.com/keycloak.css
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+            value: https://cdn.example.com/keycloak.css
+
   - it: keeps the former look without the Dashboard
     set:
       dashboard.enabled: false

@@ -7,7 +7,7 @@ tests:
   - it: renders one Job per component, for the installation and the upgrades
     asserts:
       - hasDocuments:
-          count: 4
+          count: 5
       - isKind:
           of: Job
       - equal:
@@ -86,15 +86,35 @@ tests:
     asserts:
       - equal:
           path: metadata.annotations["helm.sh/hook"]
-          value: post-install,pre-upgrade,post-upgrade
+          value: post-install,pre-upgrade
         documentSelector:
           path: metadata.name
           value: configurator-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "0"
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: configurator-migrate
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
 
   - it: only runs on install without runMigrations
     set:
       stack.runMigrations: false
     asserts:
+      - hasDocuments:
+          count: 4
       - equal:
           path: metadata.annotations["helm.sh/hook"]
           value: post-install
@@ -111,10 +131,16 @@ tests:
           value: databox-migrate
       - equal:
           path: metadata.annotations["helm.sh/hook"]
-          value: pre-upgrade,post-upgrade
+          value: pre-upgrade
         documentSelector:
           path: metadata.name
           value: configurator-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
 
   - it: renders nothing without runSetups and runMigrations
     set:

@@ -43,6 +43,8 @@ spec:
       {{- end }}
       # On install the migrate Job of the app is a post-install hook, run once the workloads are created: the
       # scheduler would dispatch its periodic messages against a database that does not exist yet.
+      # An image older than the alchemy:migrate:state command (Phrasea 5.0.x) exposes no install state: the scheduler
+      # then starts at once, as before this wait, instead of polling an unknown command forever.
       initContainers:
       - name: wait-database-installed
         image: {{ $image }}
@@ -55,6 +57,14 @@ spec:
         - sh
         - -c
         - |
+          until commands=$(bin/console list --raw 2> /dev/null); do
+            echo "Waiting for the {{ $appName }} console to start..."
+            sleep 5
+          done
+          if ! printf '%s\n' "$commands" | grep -qE '^alchemy:migrate:state([[:space:]]|$)'; then
+            echo "No alchemy:migrate:state command in this {{ $appName }} image: starting without waiting."
+            exit 0
+          fi
           until bin/console alchemy:migrate:state 2> /dev/null | grep -qx installed; do
             echo "Waiting for the {{ $appName }} database to be installed by the {{ $appName }}-migrate Job..."
             sleep 5

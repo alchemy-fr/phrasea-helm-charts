@@ -1,0 +1,242 @@
+suite: RabbitMQ volume
+templates:
+  - rabbitmq/rabbitmq-pvc.yaml
+  - rabbitmq/rabbitmq-deployment.yml
+  - migrate-jobs.yaml
+values:
+  - ../.dummy.values.yaml
+release:
+  namespace: phrasea
+kubernetesProvider:
+  scheme:
+    "apps/v1/Deployment":
+      gvr:
+        group: apps
+        version: v1
+        resource: deployments
+      namespaced: true
+tests:
+  - it: names the volume after the release by default
+    asserts:
+      - equal:
+          path: metadata.name
+          value: phrasea-rabbitmq
+        template: rabbitmq/rabbitmq-pvc.yaml
+      - equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: phrasea-rabbitmq
+        template: rabbitmq/rabbitmq-deployment.yml
+
+  - it: suffixes the volume with its generation
+    set:
+      rabbitmq.persistence.generation: "4.3"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: phrasea-rabbitmq-4.3
+        template: rabbitmq/rabbitmq-pvc.yaml
+      - equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: phrasea-rabbitmq-4.3
+        template: rabbitmq/rabbitmq-deployment.yml
+
+  - it: takes a generation written as a number
+    set:
+      rabbitmq.persistence.generation: 4.3
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: phrasea-rabbitmq-4.3
+
+  - it: keeps a generation 0 written as a number
+    set:
+      rabbitmq.persistence.generation: 0
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: phrasea-rabbitmq-0
+
+  - it: ignores the generation with an existing claim
+    set:
+      rabbitmq.persistence.existingClaim: rabbitmq-data
+      rabbitmq.persistence.generation: "4.3"
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: rabbitmq/rabbitmq-pvc.yaml
+      - equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: rabbitmq-data
+        template: rabbitmq/rabbitmq-deployment.yml
+
+  - it: refuses a generation that can not be part of a volume name
+    set:
+      rabbitmq.persistence.generation: "4_3"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: 'rabbitmq.persistence.generation "4_3"'
+
+  - it: refuses an empty part between two dots
+    set:
+      rabbitmq.persistence.generation: "4..3"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: 'rabbitmq.persistence.generation "4..3"'
+
+  - it: refuses a part starting with a hyphen
+    set:
+      rabbitmq.persistence.generation: "4.-3"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: 'rabbitmq.persistence.generation "4.-3"'
+
+  - it: refuses a generation making the volume name too long
+    set:
+      rabbitmq.persistence.generation: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: 'longer than 253 characters'
+
+  - it: takes a generation of several parts
+    set:
+      rabbitmq.persistence.generation: "4.3.9-b"
+    template: rabbitmq/rabbitmq-pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: phrasea-rabbitmq-4.3.9-b
+
+  - it: configures RabbitMQ before the upgrade on a first installation
+    template: migrate-jobs.yaml
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIGURATOR_CONFIGURE_RABBITMQ
+            value: "true"
+
+  - it: configures RabbitMQ before the upgrade when it keeps its volume, even with another image
+    template: migrate-jobs.yaml
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    kubernetesProvider:
+      objects:
+        - &liveRabbitmq
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: rabbitmq
+            namespace: phrasea
+          spec:
+            template:
+              spec:
+                volumes:
+                  - name: data
+                    persistentVolumeClaim:
+                      claimName: phrasea-rabbitmq
+                containers:
+                  - name: rabbitmq
+                    image: rabbitmq:3.13.7-management
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIGURATOR_CONFIGURE_RABBITMQ
+            value: "true"
+
+  - it: leaves RabbitMQ to the post-upgrade run when a new generation replaces its volume
+    template: migrate-jobs.yaml
+    set:
+      rabbitmq.persistence.generation: "4.3"
+    kubernetesProvider:
+      objects:
+        - *liveRabbitmq
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIGURATOR_CONFIGURE_RABBITMQ
+            value: "false"
+        documentSelector:
+          path: metadata.name
+          value: configurator-migrate
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIGURATOR_CONFIGURE_RABBITMQ
+            value: "true"
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+
+  - it: leaves RabbitMQ to the post-upgrade run when its image changes without persistence
+    template: migrate-jobs.yaml
+    set:
+      rabbitmq.persistence.enabled: false
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    kubernetesProvider:
+      objects:
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: rabbitmq
+            namespace: phrasea
+          spec:
+            template:
+              spec:
+                volumes:
+                  - name: data
+                    emptyDir: {}
+                containers:
+                  - name: rabbitmq
+                    image: rabbitmq:3.7.14-management
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIGURATOR_CONFIGURE_RABBITMQ
+            value: "false"
+
+  - it: keeps configuring an external RabbitMQ before the upgrade
+    template: migrate-jobs.yaml
+    set:
+      rabbitmq.enabled: false
+      rabbitmq.persistence.generation: "4.3"
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    kubernetesProvider:
+      objects:
+        - *liveRabbitmq
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIGURATOR_CONFIGURE_RABBITMQ
+            value: "true"
+
+  - it: never turns the RabbitMQ configuration on when it is disabled
+    template: migrate-jobs.yaml
+    set:
+      configurator.configure.rabbitmq: false
+    documentSelector:
+      path: metadata.name
+      value: configurator-post-upgrade
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONFIGURATOR_CONFIGURE_RABBITMQ
+            value: "false"

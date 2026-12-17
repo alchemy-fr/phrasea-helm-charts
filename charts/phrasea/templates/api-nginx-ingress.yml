@@ -83,6 +83,7 @@ metadata:
   {{- if $traefik }}
   {{- $deny = dict "traefik.ingress.kubernetes.io/router.middlewares" (printf "%s-expose-api-internal-paths-deny@kubernetescrd" $.Release.Namespace) }}
   {{- end }}
+  {{- /* Denies everything: the IP allowlist would only reference a Middleware not rendered */}}
   {{- include "ingress.annotations" (dict "_" $ "name" "expose-api-internal-paths" "ingress" (dict "annotations" $deny "ipAllowlist" (dict "enabled" false))) | nindent 2 }}
 spec:
 {{- with include "ingress.className" $ }}

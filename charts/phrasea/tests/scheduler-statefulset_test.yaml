@@ -34,6 +34,10 @@ tests:
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[2]
           pattern: "bin/console alchemy:migrate:state .*\\| grep -qx installed"
+      # An image without the command does not wait forever.
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[2]
+          pattern: "(?s)bin/console list --raw.*grep -qE '\\^alchemy:migrate:state.*exit 0.*until bin/console alchemy:migrate:state"
       - contains:
           path: spec.template.spec.initContainers[0].env
           content:
