@@ -96,5 +96,22 @@ spec:
             value: {{ .realm.loginCssLogoBackground | quote }}
           - name: KC_LOGIN_DISPLAY_DASHBOARD_LINK
             value: {{ .realm.loginDisplayDashboardLink | quote }}
+          {{- $brandingUrl := .realm.loginBrandingUrl }}
+          {{- $brandingOrigins := .realm.loginBrandingOrigins }}
+          {{- $parade := $.Values.parade | default dict }}
+          {{- $paradeHost := dig "ingress" "host" "" $parade | default (and $parade.publicHost (printf "parade.%s" $parade.publicHost)) }}
+          {{- if and $parade.enabled $paradeHost }}
+          {{- $paradeApiHost := dig "ingress" "apiHost" "" $parade | default (printf "api-%s" $paradeHost) }}
+          {{- $brandingUrl = $brandingUrl | default (printf "https://%s/config/login-branding/by-redirect" $paradeApiHost) }}
+          {{- $brandingOrigins = $brandingOrigins | default (printf "https://%s" $paradeHost) }}
+          {{- end }}
+          {{- with $brandingUrl }}
+          - name: KC_LOGIN_BRANDING_URL
+            value: {{ . | quote }}
+          {{- end }}
+          {{- with $brandingOrigins }}
+          - name: KC_LOGIN_BRANDING_ORIGINS
+            value: {{ . | quote }}
+          {{- end }}
 {{- end }}
 {{- end }}
