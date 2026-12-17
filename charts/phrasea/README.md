@@ -758,8 +758,11 @@ stack:
 
 The indices of an existing volume are kept: enabling the security of an existing node is supported. Until the
 `elasticsearch-setup` Job has run at the end of the upgrade, the Databox API and workers get a 401 from Elasticsearch.
-The `elastic` password is only read from `elasticsearch.secret.password` as long as it has not been changed through the
-API (`_security/user/elastic/_password`).
+The `elastic` password is only read from `elasticsearch.secret.password` as long as it has not been changed in
+Elasticsearch (`_security/user/elastic/_password` API or `elasticsearch-reset-password`). After such a change, a new
+value of `elasticsearch.secret.password` is ignored, even after a restart: change the password in Elasticsearch and set
+the same value in `elasticsearch.secret.password`, otherwise the readiness probe and the `elasticsearch-setup` Job get a
+401.
 
 With an external cluster (`elasticsearch.enabled: false`), nothing is created: set `elasticsearch.username` and
 `elasticsearch.password` to an existing user, or empty both for a cluster without authentication.
