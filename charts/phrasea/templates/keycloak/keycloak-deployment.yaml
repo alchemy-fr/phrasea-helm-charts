@@ -96,5 +96,13 @@ spec:
             value: {{ .realm.loginCssLogoBackground | quote }}
           - name: KC_LOGIN_DISPLAY_DASHBOARD_LINK
             value: {{ .realm.loginDisplayDashboardLink | quote }}
+          {{- with .realm.loginBrandingUrl }}
+          - name: KC_LOGIN_BRANDING_URL
+            value: {{ . | quote }}
+          {{- end }}
+          {{- with .realm.loginBrandingOrigins }}
+          - name: KC_LOGIN_BRANDING_ORIGINS
+            value: {{ . | quote }}
+          {{- end }}
 {{- end }}
 {{- end }}

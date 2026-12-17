@@ -110,6 +110,17 @@ parade:
   nodeSelector: {}
 ```
 
+The Keycloak login pages apply the branding published by Parade once Keycloak knows where to read it:
+
+```yaml
+keycloak:
+  realm:
+    loginBrandingUrl: https://api-parade.example.com/config/login-branding/by-redirect
+    loginBrandingOrigins: https://parade.example.com
+```
+
+Without them, the login pages keep the Phrasea look.
+
 ### TLS
 
 You can enable wildcard TLS:

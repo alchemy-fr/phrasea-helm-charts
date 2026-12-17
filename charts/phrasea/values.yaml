@@ -267,6 +267,12 @@ keycloak:
     # set, e.g. "url(https://static.com/logo.svg) center/contain no-repeat"
     loginCssLogoBackground: ""
     loginDisplayDashboardLink: true
+    # Login branding served by a client application (KC_LOGIN_BRANDING_URL), called with the redirect_uri and the
+    # locale of the login, e.g. "https://api-parade.example.com/config/login-branding/by-redirect"
+    loginBrandingUrl: ""
+    # Comma-separated origins whose redirect_uri may be branded (KC_LOGIN_BRANDING_ORIGINS),
+    # e.g. "https://parade.example.com"
+    loginBrandingOrigins: ""
   enabled: true
   # Built from https://github.com/alchemy-fr/phrasea-keycloak (no longer part of the Phrasea images)
   image:

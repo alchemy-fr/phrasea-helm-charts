@@ -41,3 +41,32 @@ tests:
           content:
             name: KC_THEME_CSS_URL
           any: true
+
+  - it: keeps the login pages unbranded by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_ORIGINS
+          any: true
+
+  - it: reads the login branding of a client application
+    set:
+      keycloak.realm.loginBrandingUrl: https://api-app.example.com/config/login-branding/by-redirect
+      keycloak.realm.loginBrandingOrigins: https://app.example.com,https://other.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+            value: https://api-app.example.com/config/login-branding/by-redirect
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_ORIGINS
+            value: https://app.example.com,https://other.example.com
