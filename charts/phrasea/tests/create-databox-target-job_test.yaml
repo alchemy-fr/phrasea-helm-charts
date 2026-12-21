@@ -1,0 +1,28 @@
+suite: create databox uploader target job
+templates:
+  - uploader/jobs/create-databox-target-job.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: creates the Uploader target of Databox
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: metadata.name
+          value: create-databox-uploader-target
+
+  - it: renders nothing when Databox is disabled
+    set:
+      databox.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when the Uploader is disabled
+    set:
+      uploader.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

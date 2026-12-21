@@ -1,0 +1,22 @@
+suite: import fixtures jobs
+templates:
+  - import-fixtures-job.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: imports the fixtures of an enabled application
+    set:
+      databox.importFixtures: true
+    asserts:
+      - containsDocument:
+          kind: Job
+          apiVersion: batch/v1
+          name: databox-import-fixtures
+
+  - it: imports no fixture into a disabled application
+    set:
+      databox.enabled: false
+      databox.importFixtures: true
+    asserts:
+      - hasDocuments:
+          count: 0
