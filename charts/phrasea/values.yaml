@@ -1,7 +1,10 @@
 repository:
   baseUrl: alchemyfr
-  # __SET_ME__  Set a fixed version, do not use "latest" in production
-  tag: latest
+  # __SET_ME__  Phrasea version to deploy (e.g. "5.1.0"), required. It must be a released version supported by the
+  # chart: see the annotation "phrasea.alchemy.fr/supported-app-versions" of Chart.yaml.
+  tag:
+  # Accept any tag (branch, "latest", unsupported version...): for development and test stacks only.
+  allowUnsupportedTag: false
   imagePullPolicy: IfNotPresent
 
 stack:

@@ -20,6 +20,35 @@ tests:
           path: spec.template.spec.containers[0].args
           value: ["bin/migrate.sh"]
 
+  - it: renders no Job for a disabled application
+    set:
+      databox.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 4
+      - containsDocument:
+          kind: Job
+          apiVersion: batch/v1
+          name: databox-migrate
+        not: true
+
+  - it: only runs the configurator when every application is disabled
+    set:
+      databox.enabled: false
+      expose.enabled: false
+      uploader.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: configurator-migrate
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: configurator-post-upgrade
+        documentIndex: 1
+
   - it: passes the wait timeout of bin/migrate.sh to every Job
     set:
       stack.migrations.waitTimeout: 600

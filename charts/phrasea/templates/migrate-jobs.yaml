@@ -1,7 +1,8 @@
 {{- /*
 Install and upgrade: one Job per component running "bin/migrate.sh" in the image of the component (see
 doc/tech/Deployment/migrate.md in phrasea). The script converges (it installs an empty database and migrates an
-installed one), so the same Job serves the installation and the upgrades: the configurator first, then the apps.
+installed one), so the same Job serves the installation and the upgrades: the configurator first, then the enabled
+apps (a disabled app has no database to migrate, and Databox would wait for an Elasticsearch that may not run).
 
 On install the Job is a Helm post-install hook: a Helm pre-install hook runs before any resource of the release
 exists, so it cannot reach the infrastructure embedded in this chart (PostgreSQL, RabbitMQ, Minio, Keycloak,
@@ -49,6 +50,7 @@ leaves RabbitMQ alone (see "rabbitmq.volumeRenewed"): the post-upgrade run confi
 {{- range .Values._internal.services }}
 {{- $appName := . }}
 {{- with (index $.Values $appName) }}
+{{- if .enabled }}
 ---
 {{ include "migrate.job" (dict
   "glob" $
@@ -58,6 +60,7 @@ leaves RabbitMQ alone (see "rabbitmq.volumeRenewed"): the post-upgrade run confi
   "weight" 1
   "container" (include "migrate.appContainerSpecs" (dict "app" $appName "ctx" . "glob" $))
 ) }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

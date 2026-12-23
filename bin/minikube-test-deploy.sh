@@ -485,6 +485,7 @@ EOF
 repository:
   baseUrl: "${IMAGE_REGISTRY}"
   tag: "${IMAGE_TAG}"
+  allowUnsupportedTag: true
   imagePullPolicy: $([ "${IMAGES}" = local ] || [ "${IMAGE_TAG}" != latest ] && echo IfNotPresent || echo Always)
 stack:
   name: minikube

@@ -1,0 +1,72 @@
+suite: supported Phrasea versions
+templates:
+  - app-version-check.yaml
+values:
+  - ../.dummy.values.yaml
+chart:
+  version: 3.0.0
+tests:
+  - it: accepts a supported version
+    set:
+      repository.tag: "5.1.0"
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts a later minor version and its pre-releases
+    set:
+      repository.tag: 5.2.0-rc.1
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses a version older than the supported ones
+    set:
+      repository.tag: 5.0.3
+    asserts:
+      - failedTemplate:
+          errorPattern: ^Phrasea 5\.0\.3 is not supported by chart 3\.0\.0, which supports >=
+
+  - it: refuses the next major version
+    set:
+      repository.tag: 6.0.0
+    asserts:
+      - failedTemplate:
+          errorPattern: ^Phrasea 6\.0\.0 is not supported
+
+  - it: refuses the pre-releases of the next major version
+    set:
+      repository.tag: 6.0.0-beta.1
+    asserts:
+      - failedTemplate:
+          errorPattern: ^Phrasea 6\.0\.0-beta\.1 is not supported
+
+  - it: refuses a tag that is not a version
+    set:
+      repository.tag: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: ^repository\.tag "latest" is not a released Phrasea version
+
+  - it: refuses a partial version, even read as a number
+    set:
+      repository.tag: 5.1
+    asserts:
+      - failedTemplate:
+          errorPattern: ^repository\.tag "5\.1" is not a released Phrasea version
+
+  - it: accepts any tag when the unsupported ones are allowed
+    set:
+      repository.tag: my-branch
+      repository.allowUnsupportedTag: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: requires a tag, even when the unsupported ones are allowed
+    set:
+      repository.tag: null
+      repository.allowUnsupportedTag: true
+    asserts:
+      - failedTemplate:
+          errorPattern: ^Missing repository\.tag

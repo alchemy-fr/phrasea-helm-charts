@@ -1,0 +1,27 @@
+suite: elasticsearch index cleanup job
+templates:
+  - pre-delete-jobs/es-index-cleanup.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: deletes the indexes of Databox from an external Elasticsearch
+    set:
+      elasticsearch.enabled: false
+    asserts:
+      - containsDocument:
+          kind: Job
+          apiVersion: batch/v1
+          name: elasticsearch-cleanup
+
+  - it: renders nothing with the Elasticsearch of the chart
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when Databox is disabled
+    set:
+      elasticsearch.enabled: false
+      databox.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
