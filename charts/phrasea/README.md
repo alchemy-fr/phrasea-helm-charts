@@ -9,6 +9,11 @@ repository:
   tag: "5.1.0"
 ```
 
+The version of the chart follows the one of Phrasea: its major and minor numbers are those of the Phrasea version it
+targets, its last number (release) is specific to the chart and independent of the Phrasea one. The charts `5.1.0`,
+`5.1.1`, `5.1.2`… all target Phrasea 5.1, whatever its patch version: the chart `5.1.2` may deploy Phrasea `5.1.0` as
+well as `5.1.7`.
+
 Each chart version declares the Phrasea versions it supports in the `phrasea.alchemy.fr/supported-app-versions`
 annotation of its `Chart.yaml`; `appVersion` is only informative. To read them before an upgrade:
 
