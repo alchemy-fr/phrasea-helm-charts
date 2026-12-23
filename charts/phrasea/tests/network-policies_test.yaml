@@ -107,7 +107,7 @@ tests:
             podSelector:
               matchLabels:
                 app.kubernetes.io/instance: my-release
-                app.kubernetes.io/name: phrasea-parade
+                app.kubernetes.io/name: parade
         template: network-policies/apps.yaml
         documentSelector:
           path: metadata.name
@@ -118,7 +118,7 @@ tests:
             podSelector:
               matchLabels:
                 app.kubernetes.io/instance: my-release
-                app.kubernetes.io/name: phrasea-parade
+                app.kubernetes.io/name: parade
         template: network-policies/data-stores.yaml
         documentSelector:
           path: metadata.name
@@ -129,7 +129,7 @@ tests:
             podSelector:
               matchLabels:
                 app.kubernetes.io/instance: my-release
-                app.kubernetes.io/name: phrasea-parade
+                app.kubernetes.io/name: parade
         template: network-policies/services.yaml
         documentSelector:
           path: metadata.name
@@ -149,7 +149,25 @@ tests:
             podSelector:
               matchLabels:
                 app.kubernetes.io/instance: my-release
-                app.kubernetes.io/name: phrasea-parade
+                app.kubernetes.io/name: parade
+
+  - it: follows the nameOverride of the parade chart
+    set:
+      networkPolicy.enabled: true
+      parade.enabled: true
+      parade.nameOverride: visits
+    template: network-policies/apps.yaml
+    documentSelector:
+      path: metadata.name
+      value: keycloak
+    asserts:
+      - contains:
+          path: spec.ingress[0].from
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: my-release
+                app.kubernetes.io/name: visits
 
   - it: restricts the egress of the data stores to the DNS and their own dependencies
     set:

@@ -305,8 +305,9 @@ providers, external S3) and the public URLs of the stack. The components provide
 
 The NetworkPolicies add up: to let another client in (monitoring, backup, the asset HTTP server of the indexer…), add
 your own policy allowing it. The pods of the sub-charts (parade) are left out of the default deny; when parade is
-enabled, its pods (`app.kubernetes.io/name: phrasea-parade`) may reach Keycloak through its internal URL
-(`parade.keycloakBootstrapJob.keycloakInternalUrl`), the bundled PostgreSQL (their own database) and the Mailpit SMTP.
+enabled, its pods (`app.kubernetes.io/name: parade`, or `parade.nameOverride`) may reach Keycloak through its internal
+URL (`parade.keycloakBootstrapJob.keycloakInternalUrl`), the bundled PostgreSQL (their own database) and the Mailpit
+SMTP.
 Other Keycloak clients go in `networkPolicy.extraKeycloakClients`, a list of NetworkPolicyPeer:
 
 ```yaml

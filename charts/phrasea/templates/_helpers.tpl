@@ -94,15 +94,19 @@ Usage: {{ include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databo
 NetworkPolicyPeers of the pods of the enabled dependency charts (parade): they reach Keycloak
 (KEYCLOAK_INTERNAL_URL of their bootstrap Job), PostgreSQL (their database in the bundled instance)
 and Mailpit (SMTP) in the cluster.
+Their app.kubernetes.io/name label is the alias of the dependency (the Chart.Name seen by the sub-chart), unless its
+nameOverride is set.
 Usage: include "phrasea.np.dependencyPeers" $
 */}}
 {{- define "phrasea.np.dependencyPeers" -}}
 {{- range $app := list "parade" }}
-{{- if (index $.Values $app).enabled }}
+{{- with index $.Values $app }}
+{{- if .enabled }}
 - podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ $.Release.Name | quote }}
-      app.kubernetes.io/name: {{ printf "phrasea-%s" $app | quote }}
+      app.kubernetes.io/name: {{ .nameOverride | default $app | trunc 63 | trimSuffix "-" | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end -}}
