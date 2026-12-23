@@ -21,7 +21,7 @@ version: 5.1.0
 appVersion: 5.1.0
 
 annotations:
-  # Phrasea versions this chart can deploy: the rendering fails when "repository.tag" is out of this range
+  # Phrasea versions this chart can deploy: the rendering fails when "repository.tag" is a version out of this range
   # (templates/app-version-check.yaml). Raise the lower bound when the chart starts relying on a newer Phrasea.
   # The "-0" suffixes make the pre-releases comparable, the same way in Helm 3 and Helm 4.
   phrasea.alchemy.fr/supported-app-versions: ">=5.1.0-0 <6.0.0-0"

@@ -1,14 +1,15 @@
 {{- /*
 Refuses to render the chart for a Phrasea version it does not support. This template never outputs any resource.
+Only the tags starting with X.Y.Z are checked: the others (branch, "latest"...) carry no version to compare.
 */ -}}
 {{- $tag := .Values.repository.tag | toString }}
 {{- $range := index .Chart.Annotations "phrasea.alchemy.fr/supported-app-versions" }}
 {{- $hint := "set repository.allowUnsupportedTag to true to deploy it anyway on a development or test stack" }}
 {{- if not .Values.repository.tag }}
 {{- fail (printf "Missing repository.tag: set the Phrasea version to deploy (chart %s supports %s)" .Chart.Version $range) }}
-{{- else if not .Values.repository.allowUnsupportedTag }}
+{{- else if and (regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+" $tag) (not .Values.repository.allowUnsupportedTag) }}
 {{- if not (regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$" $tag) }}
-{{- fail (printf "repository.tag %q is not a released Phrasea version (chart %s supports %s): %s" $tag .Chart.Version $range $hint) }}
+{{- fail (printf "repository.tag %q is not a valid Phrasea version (chart %s supports %s): %s" $tag .Chart.Version $range $hint) }}
 {{- else if not (semverCompare $range $tag) }}
 {{- fail (printf "Phrasea %s is not supported by chart %s, which supports %s: %s" $tag .Chart.Version $range $hint) }}
 {{- end }}

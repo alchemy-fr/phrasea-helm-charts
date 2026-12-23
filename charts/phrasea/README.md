@@ -21,12 +21,13 @@ annotation of its `Chart.yaml`; `appVersion` is only informative. To read them b
 helm show chart oci://ghcr.io/alchemy-fr/phrasea-helm-charts/phrasea --version <chart version>
 ```
 
-The rendering, so `helm install` and `helm upgrade` too, fails when `repository.tag` is empty, is not a released
-version (`latest`, a branch…) or is out of this range. To deploy such an image on a development or test stack:
+The rendering, so `helm install` and `helm upgrade` too, fails when `repository.tag` is empty or is a version out of
+this range. A tag that does not start with `X.Y.Z` (`latest`, `next`, a branch…) is not checked: it is up to you to make
+sure that the image is compatible with the chart. To deploy an unsupported version on a development or test stack:
 
 ```yaml
 repository:
-  tag: my-branch
+  tag: 5.0.3
   allowUnsupportedTag: true
 ```
 
@@ -508,8 +509,7 @@ The chart now requires the Phrasea 5.1 images or later. The 4.4.x images are no 
 former databox CronJobs, Zippy, Soketi and Elasticsearch 7, removed below. Neither are the 5.0.x ones: their
 `bin/migrate.sh` does not install an empty database, see [Install and upgrade Jobs](#install-and-upgrade-jobs).
 
-`repository.tag` no longer defaults to `latest`: set it to a released version supported by the chart. A stack deploying
-the images of a branch or `latest` must set `repository.allowUnsupportedTag: true`, see
+`repository.tag` no longer defaults to `latest`: set it to a version supported by the chart, see
 [Phrasea version](#phrasea-version).
 
 Other behaviour changes:

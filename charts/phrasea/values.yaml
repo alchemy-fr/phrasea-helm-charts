@@ -1,9 +1,10 @@
 repository:
   baseUrl: alchemyfr
-  # __SET_ME__  Phrasea version to deploy (e.g. "5.1.0"), required. It must be a released version supported by the
-  # chart: see the annotation "phrasea.alchemy.fr/supported-app-versions" of Chart.yaml.
+  # __SET_ME__  Phrasea version to deploy (e.g. "5.1.0"), required. A version (X.Y.Z...) must be supported by the
+  # chart: see the annotation "phrasea.alchemy.fr/supported-app-versions" of Chart.yaml. Any other tag (branch,
+  # "latest"...) is not checked.
   tag:
-  # Accept any tag (branch, "latest", unsupported version...): for development and test stacks only.
+  # Accept the versions the chart does not support too: for development and test stacks only.
   allowUnsupportedTag: false
   imagePullPolicy: IfNotPresent
 

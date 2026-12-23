@@ -41,23 +41,30 @@ tests:
       - failedTemplate:
           errorPattern: ^Phrasea 6\.0\.0-beta\.1 is not supported
 
-  - it: refuses a tag that is not a version
+  - it: does not check a tag that is not a version
     set:
-      repository.tag: latest
+      repository.tag: next
     asserts:
-      - failedTemplate:
-          errorPattern: ^repository\.tag "latest" is not a released Phrasea version
+      - hasDocuments:
+          count: 0
 
-  - it: refuses a partial version, even read as a number
+  - it: does not check a partial version, even read as a number
     set:
       repository.tag: 5.1
     asserts:
-      - failedTemplate:
-          errorPattern: ^repository\.tag "5\.1" is not a released Phrasea version
+      - hasDocuments:
+          count: 0
 
-  - it: accepts any tag when the unsupported ones are allowed
+  - it: refuses a malformed version
     set:
-      repository.tag: my-branch
+      repository.tag: 5.1.0_build
+    asserts:
+      - failedTemplate:
+          errorPattern: ^repository\.tag "5\.1\.0_build" is not a valid Phrasea version
+
+  - it: accepts an unsupported version when allowed
+    set:
+      repository.tag: 5.0.3
       repository.allowUnsupportedTag: true
     asserts:
       - hasDocuments:
