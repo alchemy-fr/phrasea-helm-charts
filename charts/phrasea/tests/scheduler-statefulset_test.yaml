@@ -29,7 +29,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.initContainers[0].image
-          value: public.ecr.aws/b2s9z7l1/ps-databox-worker:configurator-fixes
+          value: public.ecr.aws/b2s9z7l1/ps-databox-worker:5.1.0
         documentIndex: 0
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[2]

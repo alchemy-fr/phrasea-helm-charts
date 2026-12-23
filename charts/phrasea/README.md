@@ -1,5 +1,32 @@
 # Phrasea Chart
 
+## Phrasea version
+
+`repository.tag` is the Phrasea version to deploy. It has no default value:
+
+```yaml
+repository:
+  tag: "5.1.0"
+```
+
+Each chart version declares the Phrasea versions it supports in the `phrasea.alchemy.fr/supported-app-versions`
+annotation of its `Chart.yaml`; `appVersion` is only informative. To read them before an upgrade:
+
+```bash
+helm show chart oci://ghcr.io/alchemy-fr/phrasea-helm-charts/phrasea --version <chart version>
+```
+
+The rendering, so `helm install` and `helm upgrade` too, fails when `repository.tag` is empty, is not a released
+version (`latest`, a branch…) or is out of this range. To deploy such an image on a development or test stack:
+
+```yaml
+repository:
+  tag: my-branch
+  allowUnsupportedTag: true
+```
+
+The images with their own tag (`keycloak.image`, `report.image`, `documentation.image`…) are not checked.
+
 ## Databox Mapbox configuration
 
 To enable maps in the Databox client, configure a public Mapbox access token:
@@ -379,7 +406,7 @@ With an external infrastructure, a single `helm upgrade` with `running: true` is
 
 The install and upgrade steps run as Helm hook Jobs, one per component, named `<component>-migrate`: `configurator`
 (weight 0), then `databox`, `expose` and `uploader` (weight 1). Each one runs `bin/migrate.sh` in the image of the
-component (see `doc/tech/Deployment/migrate.md` in the Phrasea repository): the images must be the ones of Phrasea 5.0
+component (see `doc/tech/Deployment/migrate.md` in the Phrasea repository): the images must be the ones of Phrasea 5.1
 or later, whose `bin/migrate.sh` also installs an empty database.
 
 The script converges on the state of its database: it installs an empty one and migrates an installed one. The same
@@ -464,8 +491,13 @@ pods have `app: phrasea`. The Elasticsearch sub-chart keeps its own labels (`app
 
 ### Chart 3.0
 
-The defaults now target the Phrasea 5.0 images. The 4.4.x images are no longer supported: they still need the former
-databox CronJobs, Zippy, Soketi and Elasticsearch 7, removed below.
+The chart now requires the Phrasea 5.1 images or later. The 4.4.x images are no longer supported: they still need the
+former databox CronJobs, Zippy, Soketi and Elasticsearch 7, removed below. Neither are the 5.0.x ones: their
+`bin/migrate.sh` does not install an empty database, see [Install and upgrade Jobs](#install-and-upgrade-jobs).
+
+`repository.tag` no longer defaults to `latest`: set it to a released version supported by the chart. A stack deploying
+the images of a branch or `latest` must set `repository.allowUnsupportedTag: true`, see
+[Phrasea version](#phrasea-version).
 
 Other behaviour changes:
 
