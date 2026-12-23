@@ -8,7 +8,7 @@ metadata:
   annotations:
 {{ toYaml .persistence.annotations | indent 4 }}
 {{- end }}
-  name: {{ template "ps.fullname" $ }}-rabbitmq
+  name: {{ include "rabbitmq.claimName" $ }}
   labels:
     "app.kubernetes.io/name": '{{ template "ps.name" $ }}'
     "helm.sh/chart": "{{ $.Chart.Name }}-{{ $.Chart.Version }}"

@@ -165,7 +165,7 @@ networkPolicy:
     podSelector:
       matchLabels:
         k8s-app: kube-dns
-  # Extra clients allowed to reach Keycloak (e.g. the parade bootstrap job): list of NetworkPolicyPeer
+  # Extra clients allowed to reach Keycloak, besides the enabled parade chart: list of NetworkPolicyPeer
   extraKeycloakClients: []
 
 image:
@@ -1131,8 +1131,9 @@ redis:
 rabbitmq:
   enabled: true
   consoleUrl: "http://rabbitmq:15672"
-  # Upgrading from 3.7: see the chart README (RabbitMQ cannot jump directly from 3.7 to 3.13)
-  image: rabbitmq:3.13.7-management
+  # Upgrading from an older version: see the chart README (RabbitMQ 4.3 only starts on the data of a 4.2 node, or on an
+  # empty volume)
+  image: rabbitmq:4.3.9-management
   externalSecretName:
   host: rabbitmq
   port: 5672
@@ -1143,8 +1144,8 @@ rabbitmq:
   # Delivery acknowledgement timeouts of the application queues, overriding the default of each queue. The configurator
   # sets them as "consumer-timeout" policies (with configurator.configure.rabbitmq, RabbitMQ 3.12 or later): entries
   # separated by spaces, "<application>/<queue>=<seconds>", "<application>/*=<seconds>" for the queues not listed, 0 for
-  # no policy (server default), e.g. "databox/heavy_low=28800 expose/p1=7200". See "RabbitMQ delivery timeouts" in the
-  # README.
+  # no policy (server default), e.g. "databox/heavy_low=28800 expose/p1=7200". RabbitMQ 4.3 no longer applies them to
+  # the classic queues of Phrasea. See "RabbitMQ delivery timeouts" in the README.
   consumerTimeouts: ""
   epmdPort: 55950
   nodeName: rabbit@rabbitmq
@@ -1163,6 +1164,12 @@ rabbitmq:
   persistence:
     enabled: true
     existingClaim:
+    # Suffix of the PersistentVolumeClaim of the chart (phrasea-rabbitmq-<generation> with the default fullnameOverride),
+    # ignored with existingClaim. Changing it starts RabbitMQ on a new empty volume and deletes the former one with its
+    # messages: the way to change of RabbitMQ version once the queues are drained, see "RabbitMQ 3.7 → 4.3" in the
+    # README. A string, to quote (an unquoted 4.10 would be read as the number 4.1): lowercase letters, digits, "-" and
+    # ".", each part between two dots starting and ending with a letter or a digit (e.g. "4.3").
+    generation: ""
     storageClass:
     annotations: {}
     accessMode: ReadWriteOnce
@@ -1252,6 +1259,12 @@ elasticsearch:
     enabled: true
     # __SET_ME__ Password of the "elastic" superuser, only used by the readiness probe and the elasticsearch-setup Job.
     # Never leave it empty: the subchart would generate a new one at each upgrade.
+    # Elasticsearch reads it when it starts, as the bootstrap password of "elastic": a new value only applies after a
+    # restart of the StatefulSet (the Secret is referenced, not copied, so changing it does not restart the pods).
+    # Restart it along with the change, e.g. with a podAnnotations entry holding a hash of the password.
+    # Once the password has been changed in Elasticsearch (_security/user/elastic/_password API or
+    # elasticsearch-reset-password), this value is no longer read, even after a restart: change the password there and
+    # set the same value here. Until both match, the readiness probe and the elasticsearch-setup Job get HTTP 401.
     password: '__CHANGE_ME_RqedMZRDy8aNskdj6N'
   extraEnvs:
     - name: xpack.security.enabled

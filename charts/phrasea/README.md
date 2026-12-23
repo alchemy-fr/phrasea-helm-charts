@@ -296,8 +296,8 @@ component allows its clients, designated by their `phrasea.alchemy.fr/role` (and
 | `<app>-api-nginx` :80                               | ingress controller; for Expose, its `php` pods (cache purge)                          |
 | `<app>-api-php` :9000                               | `nginx` of the same application                                                       |
 | clients, `dashboard` :3000, documentation :80       | ingress controller                                                                    |
-| `keycloak` :8080                                    | ingress controller, `php`, Databox `client` (ticketing), `networkPolicy.extraKeycloakClients` |
-| `postgresql` :5432                                  | `php`, `keycloak`, `report-api`, `interactive-pod`                                    |
+| `keycloak` :8080                                    | ingress controller, `php`, Databox `client` (ticketing), parade pods, `networkPolicy.extraKeycloakClients` |
+| `postgresql` :5432                                  | `php`, `keycloak`, `report-api`, `interactive-pod`, parade pods                       |
 | `rabbitmq` :5672                                    | `php`, `interactive-pod`, `indexer` (s3_amqp), `minio` (bucket notifications)         |
 | `rabbitmq` :15672 (management)                      | `php` (configurator)                                                                  |
 | `redis` :6379                                       | `php`                                                                                 |
@@ -309,12 +309,12 @@ component allows its clients, designated by their `phrasea.alchemy.fr/role` (and
 | `report-api` :80                                    | `php`                                                                                 |
 | `similarity-embedder`, `face-recognition` :8000, `tika` :9998 | Databox `php`                                                               |
 | `mailpit` :8025 (UI)                                | ingress controller                                                                    |
-| `mailpit` :1025 (SMTP)                              | `php`, `keycloak`                                                                     |
+| `mailpit` :1025 (SMTP)                              | `php`, `keycloak`, parade pods                                                        |
 
 Every other pod of the release (workers, schedulers, indexer, Jobs, interactive pod) accepts no connection. The
 applications reach each other, and MinIO (`S3_ENDPOINT`), through their public URLs: these requests come from the
-ingress controller, already allowed. The migrate hook Jobs (`<app>-migrate`, `configurator-migrate`) run under the policies
-already installed, with the `php` role. The Elasticsearch sub-chart keeps its own `networkPolicy` disabled: the chart
+ingress controller, already allowed. The migrate hook Jobs (`<app>-migrate`, `configurator-migrate`,
+`configurator-post-upgrade`) run under the policies already installed, with the `php` role. The Elasticsearch sub-chart keeps its own `networkPolicy` disabled: the chart
 renders the `elasticsearch` policy, selecting the pods by `app: <clusterName>-<nodeGroup>` and `release`.
 
 With `networkPolicy.restrictDataStoresEgress` (the default), `postgresql`, `redis`, `rabbitmq`, `minio`,
@@ -331,9 +331,11 @@ providers, external S3) and the public URLs of the stack. The components provide
 (`postgresql.enabled: false`, external Elasticsearch, managed RabbitMQ, S3) get no policy.
 
 The NetworkPolicies add up: to let another client in (monitoring, backup, the asset HTTP server of the indexer…), add
-your own policy allowing it. The pods of the sub-charts (parade) are left out of the default deny, but parade reaches
-Keycloak through its internal URL (`parade.keycloakBootstrapJob.keycloakInternalUrl`): allow it with
-`networkPolicy.extraKeycloakClients`, a list of NetworkPolicyPeer:
+your own policy allowing it. The pods of the sub-charts (parade) are left out of the default deny; when parade is
+enabled, its pods (`app.kubernetes.io/name: parade`, or `parade.nameOverride`) may reach Keycloak through its internal
+URL (`parade.keycloakBootstrapJob.keycloakInternalUrl`), the bundled PostgreSQL (their own database) and the Mailpit
+SMTP.
+Other Keycloak clients go in `networkPolicy.extraKeycloakClients`, a list of NetworkPolicyPeer:
 
 ```yaml
 networkPolicy:
@@ -341,7 +343,7 @@ networkPolicy:
     - podSelector:
         matchLabels:
           app.kubernetes.io/instance: phrasea   # the release name
-          app.kubernetes.io/component: keycloak-bootstrap
+          app.kubernetes.io/name: my-app
 ```
 
 ## [Optional] Install cert-manager
@@ -415,11 +417,11 @@ database holding tables but no recorded migration is only completed when its sch
 installation interrupted after the schema creation), and refused otherwise. An installation killed during the schema
 creation itself is refused too: drop that database (it holds no data yet) and run the Job again.
 
-| Operation      | Helm hook      | Enabled by                                |
-|----------------|----------------|-------------------------------------------|
-| `helm install` | `post-install` | `stack.running` and `stack.runSetups`     |
-| `helm upgrade` | `pre-upgrade`  | `stack.running` and `stack.runMigrations` |
-| `helm upgrade` | `post-upgrade` | same, the configurator only               |
+| Operation      | Helm hook      | Enabled by                                                |
+|----------------|----------------|-----------------------------------------------------------|
+| `helm install` | `post-install` | `stack.running` and `stack.runSetups`                     |
+| `helm upgrade` | `pre-upgrade`  | `stack.running` and `stack.runMigrations`                 |
+| `helm upgrade` | `post-upgrade` | same, the configurator only (`configurator-post-upgrade`) |
 
 - On install the Jobs are `post-install` hooks: a Helm `pre-install` hook runs before any resource of the release
   exists and cannot reach the infrastructure embedded in the chart. They run after `elasticsearch-setup` (-5), before
@@ -431,9 +433,14 @@ creation itself is refused too: drop that database (it holds no data yet) and ru
 - Each Job waits for PostgreSQL (and Elasticsearch on a Databox installation) up to `stack.migrations.waitTimeout`
   seconds (`MIGRATE_WAIT_TIMEOUT`), then fails. The configurator waits for the services it provisions (RabbitMQ, S3,
   Keycloak) up to `configurator.serviceWaitTimeout` seconds.
-- On upgrade the configurator runs a second time, as a `post-upgrade` hook: a `pre-upgrade` hook still reads the
-  ConfigMaps and Secrets of the previous release, so only that second run pushes the values changed by the upgrade
-  (URLs, mailer, credentials...) to Keycloak, RabbitMQ and the buckets.
+- On upgrade the configurator runs a second time, as a `post-upgrade` hook (`configurator-post-upgrade` Job): a
+  `pre-upgrade` hook still reads the ConfigMaps and Secrets of the previous release, so only that second run pushes
+  the values changed by the upgrade (URLs, mailer, credentials...) to Keycloak, RabbitMQ and the buckets.
+- When the upgrade starts the embedded RabbitMQ on a new volume (`rabbitmq.persistence.generation` changed, see
+  [RabbitMQ 3.7 → 4.3](#rabbitmq-37--43)), the `pre-upgrade` run leaves RabbitMQ alone: the RabbitMQ in place is about
+  to be replaced by an empty one, and may be a version the configurator refuses. The `post-upgrade` run configures the
+  new one. The chart reads the running RabbitMQ Deployment to know it (`lookup`), which `helm template` and
+  `--dry-run` can not do.
 
 ## Similarity search, face recognition and text extraction
 
@@ -474,7 +481,8 @@ Roles:
 
 - `php`: the PHP pods of the applications and of the configurator, which reach PostgreSQL, RabbitMQ, Redis,
   Keycloak...: `<app>-api-php`, `<app>-worker*`, `<app>-scheduler`, the migrate Jobs (`<app>-migrate`,
-  `configurator-migrate`), the `<app>-import-fixtures` and `create-databox-uploader-target` Jobs,
+  `configurator-migrate`, `configurator-post-upgrade`), the `<app>-import-fixtures` and `create-databox-uploader-target`
+  Jobs,
   the `matomo-phraseanet-sync` CronJob;
 - `nginx`: `<app>-api-nginx`;
 - `client`: `databox-client`, `expose-client`, `uploader-client`, `dashboard`, `phrasea-documentation`;
@@ -645,8 +653,11 @@ rabbitmq:
 ```
 
 - RabbitMQ only accepts these policies from 3.12: on an older server (external, or a `rabbitmq.image` kept on a former
-  version, see [RabbitMQ 3.7 → 3.13](#rabbitmq-37--313)), the configurator migrate Job fails with "RabbitMQ X is not
+  version, see [RabbitMQ 3.7 → 4.3](#rabbitmq-37--43)), the configurator migrate Job fails with "RabbitMQ X is not
   supported". Upgrade it first.
+- From 4.3, RabbitMQ only applies them to quorum queues: the queues of Phrasea are classic queues, so a message is no
+  longer redelivered after a delay, whatever its handling time, but stays with its worker until it is acknowledged or
+  its connection closes (a worker pod restarted). The policies are still set, without effect.
 - Raising `databox.api.config.maxRenditionBuildTime` may require raising the timeouts of `heavy`, `heavy_low` and their
   bulk counterparts.
 - Only the policy with the highest priority applies to a queue, and the ones of the configurator have priorities 0
@@ -689,6 +700,8 @@ List there, comma separated (`https://phraseanet.internal`), the in-cluster or p
 - `keycloak.realm.themeCssUrl` (`KC_THEME_CSS_URL`, `/api/keycloak-theme` of the Dashboard by default) gives the
   login pages and the Account console of Keycloak the look of Databox (organisation theme and logo). It is passed
   only when the Dashboard is enabled, which serves it, and must be reachable by the browsers that open Keycloak.
+  When `stack.cookieDomain` also covers the Keycloak hostname, these pages follow the theme and appearance chosen in
+  the clients.
   `keycloak.realm.loginCssBackground` and `keycloak.realm.loginCssLogoBackground` are now empty by default: when set,
   they override the background and the logo of this stylesheet. Empty them if you kept the former defaults
   (`#f1f1f1` and `url('../../img/logo.png') no-repeat 40% 65%`), or the theme loses its own background and logo.
@@ -778,8 +791,11 @@ stack:
 
 The indices of an existing volume are kept: enabling the security of an existing node is supported. Until the
 `elasticsearch-setup` Job has run at the end of the upgrade, the Databox API and workers get a 401 from Elasticsearch.
-The `elastic` password is only read from `elasticsearch.secret.password` as long as it has not been changed through the
-API (`_security/user/elastic/_password`).
+The `elastic` password is only read from `elasticsearch.secret.password` as long as it has not been changed in
+Elasticsearch (`_security/user/elastic/_password` API or `elasticsearch-reset-password`). After such a change, a new
+value of `elasticsearch.secret.password` is ignored, even after a restart: change the password in Elasticsearch and set
+the same value in `elasticsearch.secret.password`, otherwise the readiness probe and the `elasticsearch-setup` Job get a
+401.
 
 With an external cluster (`elasticsearch.enabled: false`), nothing is created: set `elasticsearch.username` and
 `elasticsearch.password` to an existing user, or empty both for a cluster without authentication.
@@ -794,26 +810,60 @@ The default `postgresql.image` is now `postgres:18.7-alpine`. This image keeps i
 `/var/lib/postgresql` (formerly on `/var/lib/postgresql/data`) and no longer sets `PGDATA`. `postgresql.image` must be
 an official image of PostgreSQL 18 or later.
 
-### RabbitMQ 3.7 → 3.13
+### RabbitMQ 3.7 → 4.3
 
-The default `rabbitmq.image` is now `rabbitmq:3.13.7-management`. RabbitMQ cannot start a 3.13 node
-on data written by 3.7: an existing stack must either keep its current image or upgrade step by step.
+The default `rabbitmq.image` is now `rabbitmq:4.3.9-management`. The applications and the configurator work with it
+as they are (durable queues only, no global prefetch, no `rabbitmq.conf` key removed by 4.x), with one change of
+behaviour: RabbitMQ 4.3 no longer applies the delivery timeouts to classic queues, see
+[RabbitMQ delivery timeouts](#rabbitmq-delivery-timeouts).
 
-To keep the previous version:
+RabbitMQ 4.3 only starts on the data of a 4.2 node whose feature flags are all enabled, `khepri_db` included: on the
+volume of an older version, its pod restarts in a loop. Since the queues only hold pending work, the simplest is to
+start it on a new volume, with `rabbitmq.persistence.generation`:
 
-```yaml
-rabbitmq:
-  image: rabbitmq:3.7.14-management
-```
+1. With the stack closed to its users, let the workers empty every queue of every vhost, the `delay_*` queues (pending
+   retries) included:
 
-To upgrade, run one `helm upgrade` per version below, enabling all the feature flags before moving to the next one:
+   ```bash
+   for vhost in databox expose uploader s3events; do
+     kubectl exec deploy/rabbitmq -- rabbitmqctl list_queues -p "$vhost" name messages messages_unacknowledged
+   done
+   ```
+
+2. Upgrade the release with a new `rabbitmq.persistence.generation`, `rabbitmq.image` left to its default:
+
+   ```yaml
+   rabbitmq:
+     persistence:
+       generation: "4.3"
+   ```
+
+   - Helm creates the volume `phrasea-rabbitmq-4.3` (with the default `fullnameOverride`) and RabbitMQ 4.3 starts on
+     it, then Helm deletes the former volume and the messages left in it. A PersistentVolume whose reclaim policy is
+     `Retain` stays `Released`: delete it yourself.
+   - The `pre-upgrade` run of the configurator leaves RabbitMQ alone and the `post-upgrade` one creates the vhosts,
+     their permissions, the `s3events` exchange and queue and the policies: `stack.runMigrations` and
+     `configurator.configure.rabbitmq` must stay enabled. The workers fail to connect until then, and restart.
+   - Run this upgrade without `--wait` nor `--atomic`: Helm waits for the workloads before running the `post-upgrade`
+     hook, while the workers only start once that hook has configured RabbitMQ.
+   - `helm rollback` runs no configurator: it brings the former claim back as a new empty volume, that nothing
+     configures. To go back, run a `helm upgrade` with the former values instead.
+
+The next RabbitMQ upgrades that can not reuse the data of the running version go the same way, with another
+generation. `rabbitmq.persistence.existingClaim` ignores the generation: point it to another, empty, claim instead.
+
+To keep the messages instead, upgrade the node one minor version after the other, enabling all the feature flags
+before the next one, with `kubectl set image` (a `helm upgrade` would run the configurator against a server it may
+refuse, older than 3.12), then upgrade the release:
 
 ```bash
-# for each image: 3.8.35, 3.9.29, 3.10.25, 3.11.28, 3.12.14, 3.13.7 (all "-management")
-helm upgrade ... --set rabbitmq.image=rabbitmq:3.8.35-management
+# for each image after the current one: 3.8.35, 3.9.29, 3.10.25, 3.11.28, 3.12.14, 3.13.7, 4.2.9, 4.3.9
+# (all "-management"; 4.2 accepts the data of 3.13)
+kubectl set image deploy/rabbitmq rabbitmq=rabbitmq:3.8.35-management
 kubectl rollout status deploy/rabbitmq
 kubectl exec deploy/rabbitmq -- rabbitmqctl enable_feature_flag all
+# on 4.2.9, before 4.3.9
+kubectl exec deploy/rabbitmq -- rabbitmqctl enable_feature_flag khepri_db
 ```
 
-Alternatively, once every queue is drained (workers scaled down), the RabbitMQ PVC can be deleted;
-the configurator must then be run again to recreate the vhosts (`configurator.configure.rabbitmq`).
+An external RabbitMQ (`rabbitmq.enabled: false`) must be 3.12 at least, 4.3 is recommended.

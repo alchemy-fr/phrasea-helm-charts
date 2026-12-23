@@ -110,6 +110,9 @@ spec:
         {{- if .Values.keycloak.enabled }}
         {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "keycloak") | nindent 8 }}
         {{- end }}
+        {{- with include "phrasea.np.dependencyPeers" $ | trim }}
+        {{- . | nindent 8 }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: 1025

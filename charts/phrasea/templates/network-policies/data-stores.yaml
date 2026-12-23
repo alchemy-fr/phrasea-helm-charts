@@ -23,6 +23,10 @@ spec:
         {{- if .Values.interactivePod.enabled }}
         {{- include "phrasea.np.rolePeer" (dict "ctx" $ "role" "interactive-pod") | nindent 8 }}
         {{- end }}
+        # Dependency charts using their own database of this instance
+        {{- with include "phrasea.np.dependencyPeers" $ | trim }}
+        {{- . | nindent 8 }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: 5432

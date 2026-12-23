@@ -7,7 +7,7 @@ tests:
   - it: renders one Job per component, for the installation and the upgrades
     asserts:
       - hasDocuments:
-          count: 4
+          count: 5
       - isKind:
           of: Job
       - equal:
@@ -25,7 +25,7 @@ tests:
       databox.enabled: false
     asserts:
       - hasDocuments:
-          count: 3
+          count: 4
       - containsDocument:
           kind: Job
           apiVersion: batch/v1
@@ -39,10 +39,15 @@ tests:
       uploader.enabled: false
     asserts:
       - hasDocuments:
-          count: 1
+          count: 2
       - equal:
           path: metadata.name
           value: configurator-migrate
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: configurator-post-upgrade
+        documentIndex: 1
 
   - it: passes the wait timeout of bin/migrate.sh to every Job
     set:
@@ -110,15 +115,35 @@ tests:
     asserts:
       - equal:
           path: metadata.annotations["helm.sh/hook"]
-          value: post-install,pre-upgrade,post-upgrade
+          value: post-install,pre-upgrade
         documentSelector:
           path: metadata.name
           value: configurator-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "0"
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: configurator-migrate
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
 
   - it: only runs on install without runMigrations
     set:
       stack.runMigrations: false
     asserts:
+      - hasDocuments:
+          count: 4
       - equal:
           path: metadata.annotations["helm.sh/hook"]
           value: post-install
@@ -135,10 +160,16 @@ tests:
           value: databox-migrate
       - equal:
           path: metadata.annotations["helm.sh/hook"]
-          value: pre-upgrade,post-upgrade
+          value: pre-upgrade
         documentSelector:
           path: metadata.name
           value: configurator-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
 
   - it: renders nothing without runSetups and runMigrations
     set:

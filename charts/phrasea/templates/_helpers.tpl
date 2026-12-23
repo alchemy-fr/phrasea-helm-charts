@@ -91,6 +91,27 @@ Usage: {{ include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databo
 {{- end -}}
 
 {{/*
+NetworkPolicyPeers of the pods of the enabled dependency charts (parade): they reach Keycloak
+(KEYCLOAK_INTERNAL_URL of their bootstrap Job), PostgreSQL (their database in the bundled instance)
+and Mailpit (SMTP) in the cluster.
+Their app.kubernetes.io/name label is the alias of the dependency (the Chart.Name seen by the sub-chart), unless its
+nameOverride is set.
+Usage: include "phrasea.np.dependencyPeers" $
+*/}}
+{{- define "phrasea.np.dependencyPeers" -}}
+{{- range $app := list "parade" }}
+{{- with index $.Values $app }}
+{{- if .enabled }}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+      app.kubernetes.io/name: {{ .nameOverride | default $app | trunc 63 | trimSuffix "-" | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
 spec.podSelector of a NetworkPolicy: the pods of one tier of the release.
 Usage: {{ include "phrasea.np.podSelector" (dict "ctx" $ "tier" "keycloak") | nindent 2 }}
 */}}
@@ -158,6 +179,63 @@ imagePullSecrets:
 
 {{- define "secretName.rabbitmq" -}}
 {{- .Values.rabbitmq.externalSecretName | default "rabbitmq-secret" -}}
+{{- end }}
+
+{{/*
+PersistentVolumeClaim of the embedded RabbitMQ: rabbitmq.persistence.existingClaim, or the one of the chart, suffixed
+with rabbitmq.persistence.generation when set. Empty without persistence.
+The generation must be a string: a number does not keep the form it was written in (4.10 is read as 4.1, 20261223 is
+printed 2.0261223e+07), which would name another volume than the expected one.
+*/}}
+{{- define "rabbitmq.claimName" -}}
+{{- with .Values.rabbitmq.persistence }}
+{{- if .enabled }}
+{{- if .existingClaim }}
+{{- .existingClaim }}
+{{- else }}
+{{- $generation := "" }}
+{{- if not (kindIs "invalid" .generation) }}
+{{- if not (typeIs "string" .generation) }}
+{{- fail (printf "rabbitmq.persistence.generation is not a string (read as %v): quote it in a values file (generation: \"4.3\"), use --set-string on the command line" .generation) }}
+{{- end }}
+{{- $generation = .generation }}
+{{- end }}
+{{- if and $generation (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $generation)) }}
+{{- fail (printf "rabbitmq.persistence.generation %q: lowercase letters, digits, \"-\" and \".\" only, each part between two dots starting and ending with a letter or a digit" $generation) }}
+{{- end }}
+{{- $claim := printf "%s-rabbitmq%s" (include "ps.fullname" $) (ternary (printf "-%s" $generation) "" (ne $generation "")) }}
+{{- if gt (len $claim) 253 }}
+{{- fail (printf "rabbitmq.persistence.generation %q: the volume name %q is longer than 253 characters" $generation $claim) }}
+{{- end }}
+{{- $claim }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+"true" when the upgrade starts the embedded RabbitMQ on another volume than the running one: another claim
+(rabbitmq.persistence.generation, existingClaim or persistence changed), or another image without persistence.
+The pre-upgrade run of the configurator then leaves RabbitMQ alone: the RabbitMQ in place is about to be replaced by an
+empty one, and may be a version the configurator refuses. Its post-upgrade run configures the new one.
+Reads the running Deployment (lookup): always empty with helm template or --dry-run.
+*/}}
+{{- define "rabbitmq.volumeRenewed" -}}
+{{- if .Values.rabbitmq.enabled }}
+{{- with lookup "apps/v1" "Deployment" .Release.Namespace "rabbitmq" }}
+{{- $liveClaim := "" }}
+{{- range .spec.template.spec.volumes }}
+{{- if and (eq .name "data") .persistentVolumeClaim }}
+{{- $liveClaim = .persistentVolumeClaim.claimName }}
+{{- end }}
+{{- end }}
+{{- $claim := include "rabbitmq.claimName" $ }}
+{{- $liveImage := (index .spec.template.spec.containers 0).image }}
+{{- if or (ne $liveClaim $claim) (and (not $claim) (ne $liveImage $.Values.rabbitmq.image)) -}}
+true
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- define "secretName.postgresql" -}}
 {{- .Values.postgresql.externalSecretName | default "postgresql-secret" -}}
@@ -532,6 +610,11 @@ ingressClassName: {{ . }}
 {{- end }}
 {{- end }}
 
+{{/*
+Container of the configurator. A context holding a "skipRabbitmqConfigure" key (the root context merged into a dict)
+disables the RabbitMQ configuration, whatever configurator.configure.rabbitmq.
+Usage: {{ include "configurator.containerSpecs" $ }}
+*/}}
 {{- define "configurator.containerSpecs" -}}
 name: configurator
 image: {{ .Values.repository.baseUrl }}/ps-configurator:{{ .Values.repository.tag }}
@@ -546,7 +629,12 @@ env:
   value: {{ .Values.security.verifyHost | quote }}
 - name: AUTH_DB_NAME
   value: {{ .Values.auth.database.name | quote }}
-{{- range $key, $value := .Values.configurator.configure }}
+{{- $configure := .Values.configurator.configure }}
+{{- if hasKey . "skipRabbitmqConfigure" }}
+{{- /* set on a copy: merge would take false for an empty value and keep the configured one */ -}}
+{{- $configure = set (deepCopy $configure) "rabbitmq" false }}
+{{- end }}
+{{- range $key, $value := $configure }}
 - name: CONFIGURATOR_CONFIGURE_{{ upper $key }}
   value: {{ $value | quote }}
 {{- end }}
@@ -755,7 +843,8 @@ envFrom:
 {{/*
 Job installing or upgrading a component (bin/migrate.sh), as the Helm hooks of "hooks".
 The script can be run again safely, so a failed Job is retried and the same Job serves several hooks.
-"app" is set for the Jobs of an application only (phrasea.alchemy.fr/app label).
+"app" is set for the Jobs of an application only (phrasea.alchemy.fr/app label). "name" overrides the name of the Job,
+<component>-migrate by default: its pods keep the tier <component>-migrate.
 Usage: {{ include "migrate.job" (dict "glob" $ "component" "configurator" "hooks" (list "post-install" "pre-upgrade") "weight" 0 "container" (include "configurator.containerSpecs" $)) }}
 */}}
 {{- define "migrate.job" -}}
@@ -763,7 +852,7 @@ Usage: {{ include "migrate.job" (dict "glob" $ "component" "configurator" "hooks
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ .component }}-migrate
+  name: {{ .name | default (printf "%s-migrate" .component) }}
   annotations:
     "helm.sh/hook": {{ join "," .hooks }}
     "helm.sh/hook-weight": {{ .weight | toString | quote }}
