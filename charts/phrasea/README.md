@@ -814,6 +814,10 @@ start it on a new volume, with `rabbitmq.persistence.generation`:
    - The `pre-upgrade` run of the configurator leaves RabbitMQ alone and the `post-upgrade` one creates the vhosts,
      their permissions, the `s3events` exchange and queue and the policies: `stack.runMigrations` and
      `configurator.configure.rabbitmq` must stay enabled. The workers fail to connect until then, and restart.
+   - Run this upgrade without `--wait` nor `--atomic`: Helm waits for the workloads before running the `post-upgrade`
+     hook, while the workers only start once that hook has configured RabbitMQ.
+   - `helm rollback` runs no configurator: it brings the former claim back as a new empty volume, that nothing
+     configures. To go back, run a `helm upgrade` with the former values instead.
 
 The next RabbitMQ upgrades that can not reuse the data of the running version go the same way, with another
 generation. `rabbitmq.persistence.existingClaim` ignores the generation: point it to another, empty, claim instead.
