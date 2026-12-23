@@ -380,7 +380,7 @@ With an external infrastructure, a single `helm upgrade` with `running: true` is
 
 The install and upgrade steps run as Helm hook Jobs, one per component, named `<component>-migrate`: `configurator`
 (weight 0), then `databox`, `expose` and `uploader` (weight 1). Each one runs `bin/migrate.sh` in the image of the
-component (see `doc/tech/Deployment/migrate.md` in the Phrasea repository): the images must be the ones of Phrasea 5.0
+component (see `doc/tech/Deployment/migrate.md` in the Phrasea repository): the images must be the ones of Phrasea 5.1
 or later, whose `bin/migrate.sh` also installs an empty database.
 
 The script converges on the state of its database: it installs an empty one and migrates an installed one. The same
@@ -471,8 +471,10 @@ pods have `app: phrasea`. The Elasticsearch sub-chart keeps its own labels (`app
 
 ### Chart 3.0
 
-The defaults now target the Phrasea 5.0 images. The 4.4.x images are no longer supported: they still need the former
-databox CronJobs, Zippy, Soketi and Elasticsearch 7, removed below.
+The defaults now target the Phrasea 5.1 images, the oldest supported. The 5.0.x images have neither the
+`bin/migrate.sh` that installs an empty database, nor the `alchemy:migrate:state` command the schedulers wait for
+before they start. The 4.4.x images still need the former databox CronJobs, Zippy, Soketi and Elasticsearch 7, removed
+below.
 
 Other behaviour changes:
 
