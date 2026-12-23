@@ -785,9 +785,10 @@ stack:
 
 - `elasticsearch.secret.password` is the password of the `elastic` superuser, only used by the readiness probe and the
   new `elasticsearch-setup` Job. Set it: left empty, the subchart would generate a new one at each upgrade.
-- `elasticsearch-setup` (post-install and post-upgrade hook) creates or updates the user of the applications,
-  `elasticsearch.username` (`databox` by default) with `elasticsearch.password`, and its role: every privilege on the
-  indices starting with `elasticsearch.indexPrefix` (every index when it is empty), `monitor` on the cluster.
+- `elasticsearch-setup` (post-install and post-upgrade hook, also pre-upgrade when Elasticsearch is already up) creates
+  or updates the user of the applications, `elasticsearch.username` (`databox` by default) with
+  `elasticsearch.password`, and its role: every privilege on the indices starting with `elasticsearch.indexPrefix`
+  (every index when it is empty), `monitor` on the cluster.
 - The Databox API, workers, scheduler and Jobs get `ELASTICSEARCH_USERNAME` and `ELASTICSEARCH_PASSWORD` from the
   `databox-elasticsearch` Secret, or from the existing Secret named by `elasticsearch.externalSecretName`.
 - Without transport TLS, Elasticsearch only starts with the single-node discovery (`discovery.type: single-node`, and

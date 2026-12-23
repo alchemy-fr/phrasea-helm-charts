@@ -1,20 +1,32 @@
 {{- if and .Values.elasticsearch.enabled .Values.databox.enabled }}
+{{- $hooks := "post-install,post-upgrade" }}
+{{- if and .Values.stack.running .Values.stack.runMigrations (include "elasticsearch.securedAndReady" .) }}
+{{- $hooks = printf "%s,pre-upgrade" $hooks }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: elasticsearch-setup
+  # A hook, since the pre-upgrade run of the Job reads it: the regular resources of the
+  # release are only applied after the pre-upgrade hooks.
+  annotations:
+    "helm.sh/hook": "pre-install,pre-upgrade"
+    "helm.sh/hook-weight": "-20"
+    "helm.sh/resource-policy": "keep"
 data:
   setup-users.sh: |-
 {{ .Files.Get "files/elasticsearch-setup-users.sh" | indent 4 }}
 ---
 # Creates or updates, as the "elastic" superuser, the user of the applications (elasticsearch.username) and its role,
-# restricted to the elasticsearch.indexPrefix indices, before the setup Jobs use Elasticsearch.
+# restricted to the elasticsearch.indexPrefix indices, before the migrate Jobs use Elasticsearch.
+# On upgrade it also runs before them when Elasticsearch is already up: databox-migrate installs an empty database with
+# this user (Databox enabled on an existing stack, installation interrupted before this Job).
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: elasticsearch-setup
   annotations:
-    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook": {{ $hooks }}
     "helm.sh/hook-weight": "-5"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:

@@ -162,6 +162,25 @@ resource names (<uname>-credentials...).
 {{- end -}}
 
 {{/*
+"true" when the bundled Elasticsearch already runs with its security enabled and is ready: its readiness probe
+authenticates as "elastic", so the elasticsearch-setup Job can reach it before the upgrade.
+Reads the running StatefulSet (lookup): always empty with helm template or --dry-run.
+*/}}
+{{- define "elasticsearch.securedAndReady" -}}
+{{- with lookup "apps/v1" "StatefulSet" .Release.Namespace (include "phrasea.elasticsearch.uname" .) }}
+{{- $secured := false }}
+{{- range (index .spec.template.spec.containers 0).env }}
+{{- if and (eq .name "xpack.security.enabled") (eq (toString .value) "true") }}
+{{- $secured = true }}
+{{- end }}
+{{- end }}
+{{- if and $secured (gt (int (dig "status" "readyReplicas" 0 .)) 0) -}}
+true
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Pull secrets of the Phrasea pods: the static image.pullSecret and/or the
 private ECR Secret kept up to date by the ecrTokenRefresher CronJob.
 */}}
