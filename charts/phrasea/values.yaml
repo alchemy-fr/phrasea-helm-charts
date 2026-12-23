@@ -1164,8 +1164,8 @@ rabbitmq:
     # Suffix of the PersistentVolumeClaim of the chart (phrasea-rabbitmq-<generation> with the default fullnameOverride),
     # ignored with existingClaim. Changing it starts RabbitMQ on a new empty volume and deletes the former one with its
     # messages: the way to change of RabbitMQ version once the queues are drained, see "RabbitMQ 3.7 → 4.3" in the
-    # README. Lowercase letters, digits, "-" and ".", each part between two dots starting and ending with a letter or
-    # a digit (e.g. "4.3").
+    # README. A string, to quote (an unquoted 4.10 would be read as the number 4.1): lowercase letters, digits, "-" and
+    # ".", each part between two dots starting and ending with a letter or a digit (e.g. "4.3").
     generation: ""
     storageClass:
     annotations: {}

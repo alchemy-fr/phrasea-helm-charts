@@ -184,6 +184,8 @@ imagePullSecrets:
 {{/*
 PersistentVolumeClaim of the embedded RabbitMQ: rabbitmq.persistence.existingClaim, or the one of the chart, suffixed
 with rabbitmq.persistence.generation when set. Empty without persistence.
+The generation must be a string: a number does not keep the form it was written in (4.10 is read as 4.1, 20261223 is
+printed 2.0261223e+07), which would name another volume than the expected one.
 */}}
 {{- define "rabbitmq.claimName" -}}
 {{- with .Values.rabbitmq.persistence }}
@@ -193,7 +195,10 @@ with rabbitmq.persistence.generation when set. Empty without persistence.
 {{- else }}
 {{- $generation := "" }}
 {{- if not (kindIs "invalid" .generation) }}
-{{- $generation = toString .generation }}
+{{- if not (typeIs "string" .generation) }}
+{{- fail (printf "rabbitmq.persistence.generation is not a string (read as %v): quote it in a values file (generation: \"4.3\"), use --set-string on the command line" .generation) }}
+{{- end }}
+{{- $generation = .generation }}
 {{- end }}
 {{- if and $generation (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $generation)) }}
 {{- fail (printf "rabbitmq.persistence.generation %q: lowercase letters, digits, \"-\" and \".\" only, each part between two dots starting and ending with a letter or a digit" $generation) }}
