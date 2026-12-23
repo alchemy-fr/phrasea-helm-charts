@@ -110,6 +110,18 @@ parade:
   nodeSelector: {}
 ```
 
+The Keycloak login pages apply the branding published by Parade. With `parade.publicHost`, Keycloak reads it from
+`https://api-parade.<publicHost>/config/login-branding/by-redirect` for the logins that return to
+`https://parade.<publicHost>` (`parade.ingress.host` and `parade.ingress.apiHost` are followed when set).
+Set them explicitly when Parade is served elsewhere, or on several domains:
+
+```yaml
+keycloak:
+  realm:
+    loginBrandingUrl: https://api-parade.example.com/config/login-branding/by-redirect
+    loginBrandingOrigins: https://parade.example.com,https://media.example.org
+```
+
 ### TLS
 
 You can enable wildcard TLS:

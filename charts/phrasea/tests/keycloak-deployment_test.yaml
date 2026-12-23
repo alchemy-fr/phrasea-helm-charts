@@ -41,3 +41,94 @@ tests:
           content:
             name: KC_THEME_CSS_URL
           any: true
+
+  - it: keeps the login pages unbranded by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_ORIGINS
+          any: true
+
+  - it: reads the login branding of a client application
+    set:
+      keycloak.realm.loginBrandingUrl: https://api-app.example.com/config/login-branding/by-redirect
+      keycloak.realm.loginBrandingOrigins: https://app.example.com,https://other.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+            value: https://api-app.example.com/config/login-branding/by-redirect
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_ORIGINS
+            value: https://app.example.com,https://other.example.com
+
+  - it: derives the login branding from the hosts of Parade
+    set:
+      parade.enabled: true
+      parade.publicHost: example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+            value: https://api-parade.example.com/config/login-branding/by-redirect
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_ORIGINS
+            value: https://parade.example.com
+
+  - it: follows the explicit hosts of Parade
+    set:
+      parade.enabled: true
+      parade.publicHost: example.com
+      parade.ingress.host: media.example.org
+      parade.ingress.apiHost: media-api.example.org
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+            value: https://media-api.example.org/config/login-branding/by-redirect
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_ORIGINS
+            value: https://media.example.org
+
+  - it: prefers the explicit login branding over Parade
+    set:
+      parade.enabled: true
+      parade.publicHost: example.com
+      keycloak.realm.loginBrandingUrl: https://api-app.example.com/config/login-branding/by-redirect
+      keycloak.realm.loginBrandingOrigins: https://app.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+            value: https://api-app.example.com/config/login-branding/by-redirect
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_ORIGINS
+            value: https://app.example.com
+
+  - it: derives nothing while Parade is disabled
+    set:
+      parade.publicHost: example.com
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_LOGIN_BRANDING_URL
+          any: true
