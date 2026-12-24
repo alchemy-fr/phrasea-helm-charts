@@ -191,6 +191,7 @@ ecrTokenRefresher:
   registry:
   region: eu-west-3
   secretName: ecr-pull-secret
+  image: amazon/aws-cli:2.44.8
   # Read-only ECR pull IAM user. Provide via --set or a local secret values
   # file — never commit real values.
   awsAccessKeyId:
@@ -235,6 +236,7 @@ configurator:
 interactivePod:
   # Set to true to launch an interactive pod for debugging
   enabled: false
+  image: alpine:3.25.1
 
 
 keycloak:
@@ -275,8 +277,10 @@ keycloak:
   # Built from https://github.com/alchemy-fr/phrasea-keycloak (no longer part of the Phrasea images)
   image:
     repository: public.ecr.aws/b2s9z7l1/ps-keycloak
-    # __SET_ME__  Set a fixed version, do not use "latest" in production
-    tag: latest
+    # Version tested with the Phrasea version the chart targets, raised with the chart. Never a moving tag such as
+    # "latest": Helm then sees no change and replaces no pod on upgrade, and each node keeps the image it pulled
+    # first. A digest may follow the version: "26.8.4@sha256:..."
+    tag: 26.8.4
     pullPolicy: IfNotPresent
   autoConnectIdP:
   masterAdmin:

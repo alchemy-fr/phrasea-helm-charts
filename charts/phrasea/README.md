@@ -33,6 +33,30 @@ repository:
 
 The images with their own tag (`keycloak.image`, `report.image`, `documentation.image`…) are not checked.
 
+### Other images
+
+Every other image defaults to a fixed version in `values.yaml`. Keycloak is part of the set of versions a chart is
+tested with: `keycloak.image.tag` is the version of [phrasea-keycloak](https://github.com/alchemy-fr/phrasea-keycloak)
+tested with the Phrasea version the chart targets, and is raised with the chart. Keep the default unless you need
+another build.
+
+Do not deploy `latest`, nor any other moving tag, in production, for any image:
+
+- `helm upgrade` replaces no pod: the Deployment still reads `:latest`, so Helm sees no change and the new image is
+  never pulled;
+- with the `IfNotPresent` pull policy each node keeps the image it pulled first: a restarted pod may run the former
+  version, and the pods run a different version from one node to another;
+- `helm rollback` does not bring the former image back, and the values no longer tell which version is deployed.
+
+To pin an image to its content, write the digest after the version. The tag is then informative, the digest alone
+selects the image:
+
+```yaml
+keycloak:
+  image:
+    tag: 26.8.4@sha256:48e8b38399dab590df5b37fbf6441ffbf6e47fb0fea0263bbca9b77361d66049
+```
+
 ## Databox Mapbox configuration
 
 To enable maps in the Databox client, configure a public Mapbox access token:
@@ -525,6 +549,10 @@ Other behaviour changes:
   and after the upgrade (`stack.runMigrations`), see [Install and upgrade Jobs](#install-and-upgrade-jobs).
 - Keycloak and the report API are no longer built with the Phrasea images: they come from
   `keycloak.image` and `report.image` (public ECR by default) instead of `repository.baseUrl` / `repository.tag`.
+- `keycloak.image.tag` defaults to a fixed version instead of `latest`: remove a `tag: latest` from your values to
+  follow the version tested with the chart, see [Other images](#other-images). The images of the interactive pod and
+  of the ECR token refresher are fixed too, and can be changed with `interactivePod.image` and
+  `ecrTokenRefresher.image`.
 - The databox `daily` and `hourly` CronJobs (`databox.cronJob`) are replaced by Symfony Scheduler: the
   `databox-scheduler`, `expose-scheduler` and `uploader-scheduler` StatefulSets (`databox.scheduler`,
   `expose.scheduler`, `uploader.scheduler`) run the worker image with `WORKER_PRIORITIES=scheduler_main`, always with a

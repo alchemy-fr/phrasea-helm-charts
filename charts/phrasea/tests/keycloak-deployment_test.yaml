@@ -51,3 +51,17 @@ tests:
           content:
             name: KC_THEME_CSS_URL
           any: true
+
+  - it: deploys a fixed version of Keycloak by default
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^public\.ecr\.aws/b2s9z7l1/ps-keycloak:\d+\.\d+\.\d+$
+
+  - it: takes a digest after the version
+    set:
+      keycloak.image.tag: 26.8.4@sha256:48e8b38399dab590df5b37fbf6441ffbf6e47fb0fea0263bbca9b77361d66049
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: public.ecr.aws/b2s9z7l1/ps-keycloak:26.8.4@sha256:48e8b38399dab590df5b37fbf6441ffbf6e47fb0fea0263bbca9b77361d66049

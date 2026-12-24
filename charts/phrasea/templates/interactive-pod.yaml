@@ -26,7 +26,7 @@ spec:
       {{- end }}
       containers:
       - name: interactive-pod
-        image: alpine:latest
+        image: {{ .Values.interactivePod.image }}
         imagePullPolicy: IfNotPresent
         stdin: true
         stdinOnce: false

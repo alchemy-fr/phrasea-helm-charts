@@ -1,0 +1,21 @@
+suite: interactive pod
+templates:
+  - interactive-pod.yaml
+values:
+  - ../.dummy.values.yaml
+set:
+  interactivePod.enabled: true
+tests:
+  - it: runs a fixed version of Alpine by default
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^alpine:\d+\.\d+\.\d+$
+
+  - it: takes another image
+    set:
+      interactivePod.image: registry.example.com/alpine:3.25.1
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/alpine:3.25.1
