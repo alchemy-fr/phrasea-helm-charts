@@ -45,6 +45,13 @@ spec:
             configMapKeyRef:
               name: urls-config
               key: DASHBOARD_CLIENT_URL
+        # Proxies whose X-Forwarded-For gives the client IP in the access log (same list as PHP,
+        # security.trustedProxies). Ignored by the images that predate it.
+        - name: TRUSTED_PROXIES
+          valueFrom:
+            configMapKeyRef:
+              name: php-config
+              key: TRUSTED_PROXIES
         {{- if eq "expose" $appName }}
         # The origin the proxy cache keeps apart: without it, the requests of the client bypass the cache
         - name: EXPOSE_CLIENT_URL

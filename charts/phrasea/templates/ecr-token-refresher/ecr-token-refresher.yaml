@@ -80,7 +80,7 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: refresher
-          image: amazon/aws-cli:latest
+          image: {{ .Values.ecrTokenRefresher.image }}
           command:
             - /bin/sh
             - -c
@@ -155,7 +155,7 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: refresher
-              image: amazon/aws-cli:latest
+              image: {{ .Values.ecrTokenRefresher.image }}
               command:
                 - /bin/sh
                 - -c

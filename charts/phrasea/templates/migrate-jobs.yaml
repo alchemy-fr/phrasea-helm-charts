@@ -1,0 +1,66 @@
+{{- /*
+Install and upgrade: one Job per component running "bin/migrate.sh" in the image of the component (see
+doc/tech/Deployment/migrate.md in phrasea). The script converges (it installs an empty database and migrates an
+installed one), so the same Job serves the installation and the upgrades: the configurator first, then the enabled
+apps (a disabled app has no database to migrate, and Databox would wait for an Elasticsearch that may not run).
+
+On install the Job is a Helm post-install hook: a Helm pre-install hook runs before any resource of the release
+exists, so it cannot reach the infrastructure embedded in this chart (PostgreSQL, RabbitMQ, Minio, Keycloak,
+Elasticsearch). On upgrade it is a pre-upgrade hook, run with the new image before the workloads are replaced.
+The weights stay above elasticsearch-setup (-5), below create-databox-target (10) and the fixtures (15).
+
+A pre-upgrade hook reads the ConfigMaps and Secrets of the previous release (Helm only replaces them after it), so
+the configurator also runs as a post-upgrade hook (configurator-post-upgrade Job): that run pushes the configuration
+of the new release to the services it provisions (Keycloak, RabbitMQ, the buckets).
+
+When the upgrade starts the embedded RabbitMQ on a new volume (rabbitmq.persistence.generation), the pre-upgrade run
+leaves RabbitMQ alone (see "rabbitmq.volumeRenewed"): the post-upgrade run configures the new one.
+*/ -}}
+{{- $hooks := list }}
+{{- if .Values.stack.runSetups }}
+{{- $hooks = append $hooks "post-install" }}
+{{- end }}
+{{- if .Values.stack.runMigrations }}
+{{- $hooks = append $hooks "pre-upgrade" }}
+{{- end }}
+{{- if and .Values.stack.running $hooks }}
+{{- $configuratorCtx := $ }}
+{{- if include "rabbitmq.volumeRenewed" $ }}
+{{- $configuratorCtx = merge (dict "skipRabbitmqConfigure" true) $ }}
+{{- end }}
+---
+{{ include "migrate.job" (dict
+  "glob" $
+  "component" "configurator"
+  "hooks" $hooks
+  "weight" 0
+  "container" (include "configurator.containerSpecs" $configuratorCtx)
+) }}
+{{- if .Values.stack.runMigrations }}
+---
+{{ include "migrate.job" (dict
+  "glob" $
+  "component" "configurator"
+  "name" "configurator-post-upgrade"
+  "hooks" (list "post-upgrade")
+  "weight" 0
+  "container" (include "configurator.containerSpecs" $)
+) }}
+{{- end }}
+{{- range .Values._internal.services }}
+{{- $appName := . }}
+{{- with (index $.Values $appName) }}
+{{- if .enabled }}
+---
+{{ include "migrate.job" (dict
+  "glob" $
+  "component" $appName
+  "app" $appName
+  "hooks" $hooks
+  "weight" 1
+  "container" (include "migrate.appContainerSpecs" (dict "app" $appName "ctx" . "glob" $))
+) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

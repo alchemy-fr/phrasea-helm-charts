@@ -3,6 +3,16 @@ templates:
   - elasticsearch/elasticsearch-setup-job.yaml
 values:
   - ../.dummy.values.yaml
+release:
+  namespace: phrasea
+kubernetesProvider:
+  scheme:
+    "apps/v1/StatefulSet":
+      gvr:
+        group: apps
+        version: v1
+        resource: statefulsets
+      namespaced: true
 tests:
   - it: reads the elastic password from the credentials Secret of the sub-chart
     template: elasticsearch/elasticsearch-setup-job.yaml
@@ -42,3 +52,136 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].env[2].valueFrom.secretKeyRef.name
           value: es-databox-credentials
+
+  - it: only runs after the install or the upgrade without a running Elasticsearch
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade
+
+  - it: also runs before the upgrade when Elasticsearch is ready
+    documentSelector:
+      path: kind
+      value: Job
+    kubernetesProvider:
+      objects:
+        - apiVersion: apps/v1
+          kind: StatefulSet
+          metadata:
+            name: elasticsearch9-databox-master
+            namespace: phrasea
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: elasticsearch
+                    env:
+                      - name: node.name
+                        valueFrom:
+                          fieldRef:
+                            fieldPath: metadata.name
+                      - name: xpack.security.enabled
+                        value: "true"
+          status:
+            # A float: the fake client of helm-unittest can not copy an int
+            readyReplicas: 1.0
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade,pre-upgrade
+
+  - it: does not run before the upgrade when Elasticsearch is not ready
+    documentSelector:
+      path: kind
+      value: Job
+    kubernetesProvider:
+      objects:
+        - apiVersion: apps/v1
+          kind: StatefulSet
+          metadata:
+            name: elasticsearch9-databox-master
+            namespace: phrasea
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: elasticsearch
+                    env:
+                      - name: node.name
+                        valueFrom:
+                          fieldRef:
+                            fieldPath: metadata.name
+                      - name: xpack.security.enabled
+                        value: "true"
+          status: {}
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade
+
+  - it: does not run before the upgrade on an Elasticsearch without security
+    documentSelector:
+      path: kind
+      value: Job
+    kubernetesProvider:
+      objects:
+        - apiVersion: apps/v1
+          kind: StatefulSet
+          metadata:
+            name: elasticsearch9-databox-master
+            namespace: phrasea
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: elasticsearch
+                    env:
+                      - name: node.name
+                        valueFrom:
+                          fieldRef:
+                            fieldPath: metadata.name
+                      - name: xpack.security.enabled
+                        value: "false"
+          status:
+            # A float: the fake client of helm-unittest can not copy an int
+            readyReplicas: 1.0
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade
+
+  - it: does not run before the upgrade without the migrate Jobs
+    set:
+      stack.runMigrations: false
+    documentSelector:
+      path: kind
+      value: Job
+    kubernetesProvider:
+      objects:
+        - apiVersion: apps/v1
+          kind: StatefulSet
+          metadata:
+            name: elasticsearch9-databox-master
+            namespace: phrasea
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: elasticsearch
+                    env:
+                      - name: node.name
+                        valueFrom:
+                          fieldRef:
+                            fieldPath: metadata.name
+                      - name: xpack.security.enabled
+                        value: "true"
+          status:
+            # A float: the fake client of helm-unittest can not copy an int
+            readyReplicas: 1.0
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade

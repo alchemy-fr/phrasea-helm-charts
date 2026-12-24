@@ -2,6 +2,7 @@
 stack:
   name: ci
   schedulerOffset: 30
+  cookieDomain: example.com
 
 resourceQuota: false
 
@@ -57,6 +58,9 @@ databox:
       phraseanet:
         baseUrl: https://phraseanet.example.com
         oauthToken: oauth-token
+      fileTypeFamilies: "application/vnd.visio(document)"
+  desktopApp:
+    downloadUrl: https://downloads.example.com/databox-desktop
   client:
     logoSrc: https://cdn.example.com/logo.png
     mapbox:
@@ -68,6 +72,7 @@ databox:
         user: jira@example.com
         apiToken: jira-api-token
         projectKey: PS
+        defaultAssignee: support@example.com
   worker:
     priorities: "p1,p2"
     extraDeployments:
@@ -159,6 +164,13 @@ mailpit:
   enabled: true
   persistence:
     enabled: true
+
+rabbitmq:
+  consumerTimeouts: "databox/heavy_low=28800 expose/p1=7200"
+
+serverTiming:
+  enabled: true
+  db: true
 
 newrelic:
   enabled: true

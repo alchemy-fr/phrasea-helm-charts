@@ -1,0 +1,187 @@
+suite: migrate jobs
+templates:
+  - migrate-jobs.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: renders one Job per component, for the installation and the upgrades
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,pre-upgrade
+        documentSelector:
+          path: metadata.name
+          value: databox-migrate
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["bin/migrate.sh"]
+
+  - it: renders no Job for a disabled application
+    set:
+      databox.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 4
+      - containsDocument:
+          kind: Job
+          apiVersion: batch/v1
+          name: databox-migrate
+        not: true
+
+  - it: only runs the configurator when every application is disabled
+    set:
+      databox.enabled: false
+      expose.enabled: false
+      uploader.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: configurator-migrate
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: configurator-post-upgrade
+        documentIndex: 1
+
+  - it: passes the wait timeout of bin/migrate.sh to every Job
+    set:
+      stack.migrations.waitTimeout: 600
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MIGRATE_WAIT_TIMEOUT
+            value: "600"
+
+  - it: makes the configurator create the OAuth client of Databox Desktop
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABOX_DESKTOP_CLIENT_ID
+            value: databox-desktop
+
+  - it: creates no Databox Desktop client without a client ID
+    set:
+      databox.desktopApp.clientId: ""
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABOX_DESKTOP_CLIENT_ID
+          any: true
+
+  - it: passes the RabbitMQ delivery timeouts to the configurator
+    set:
+      rabbitmq.consumerTimeouts: "databox/heavy_low=28800 expose/p1=7200"
+    documentSelector:
+      path: metadata.name
+      value: configurator-migrate
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RABBITMQ_CONSUMER_TIMEOUTS
+            value: "databox/heavy_low=28800 expose/p1=7200"
+
+  - it: runs the configurator before the applications
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "0"
+        documentSelector:
+          path: metadata.name
+          value: configurator-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "1"
+        documentSelector:
+          path: metadata.name
+          value: databox-migrate
+
+  - it: runs the configurator again after the upgrade, with the configuration of the new release
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,pre-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "0"
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: configurator-migrate
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+
+  - it: only runs on install without runMigrations
+    set:
+      stack.runMigrations: false
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install
+
+  - it: only runs on upgrade without runSetups
+    set:
+      stack.runSetups: false
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+        documentSelector:
+          path: metadata.name
+          value: databox-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-migrate
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade
+        documentSelector:
+          path: metadata.name
+          value: configurator-post-upgrade
+
+  - it: renders nothing without runSetups and runMigrations
+    set:
+      stack.runSetups: false
+      stack.runMigrations: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when the stack is stopped
+    set:
+      stack.running: false
+    asserts:
+      - hasDocuments:
+          count: 0

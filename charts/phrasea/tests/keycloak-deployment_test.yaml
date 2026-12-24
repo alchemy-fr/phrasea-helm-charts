@@ -1,0 +1,67 @@
+suite: Keycloak
+templates:
+  - keycloak/keycloak-deployment.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: imports the stylesheet served by the Dashboard
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+            value: https://dashboard.local/api/keycloak-theme
+
+  - it: follows a Dashboard on another hostname
+    set:
+      dashboard.baseUrl: https://dash.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+            value: https://dash.example.com/api/keycloak-theme
+
+  - it: takes a custom stylesheet URL
+    set:
+      keycloak.realm.themeCssUrl: https://cdn.example.com/keycloak.css
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+            value: https://cdn.example.com/keycloak.css
+
+  - it: keeps the former look without the Dashboard
+    set:
+      dashboard.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+          any: true
+
+  - it: keeps the former look when the stylesheet is emptied
+    set:
+      keycloak.realm.themeCssUrl: ""
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KC_THEME_CSS_URL
+          any: true
+
+  - it: deploys a fixed version of Keycloak by default
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^public\.ecr\.aws/b2s9z7l1/ps-keycloak:\d+\.\d+\.\d+$
+
+  - it: takes a digest after the version
+    set:
+      keycloak.image.tag: 26.8.4@sha256:48e8b38399dab590df5b37fbf6441ffbf6e47fb0fea0263bbca9b77361d66049
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: public.ecr.aws/b2s9z7l1/ps-keycloak:26.8.4@sha256:48e8b38399dab590df5b37fbf6441ffbf6e47fb0fea0263bbca9b77361d66049

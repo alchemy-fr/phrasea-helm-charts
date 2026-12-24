@@ -1,0 +1,51 @@
+suite: Databox client configuration
+templates:
+  - databox/client-configmap.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: offers no download page of Databox Desktop by default
+    asserts:
+      - notExists:
+          path: data.DATABOX_DESKTOP_APP_URL
+
+  - it: offers the download page of Databox Desktop
+    set:
+      databox.desktopApp.downloadUrl: https://downloads.example.com/databox-desktop
+    asserts:
+      - equal:
+          path: data.DATABOX_DESKTOP_APP_URL
+          value: https://downloads.example.com/databox-desktop
+
+  - it: proposes no JIRA assignee by default
+    set:
+      databox.client.ticketing:
+        enabled: true
+        jira:
+          url: https://jira.example.com
+          apiToken: jira-api-token
+          projectKey: PS
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - equal:
+          path: data.DATABOX_TICKETING_JIRA_DEFAULT_ASSIGNEE
+          value: ""
+
+  - it: proposes the default JIRA assignee
+    set:
+      databox.client.ticketing:
+        enabled: true
+        jira:
+          url: https://jira.example.com
+          apiToken: jira-api-token
+          projectKey: PS
+          defaultAssignee: support@example.com
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - equal:
+          path: data.DATABOX_TICKETING_JIRA_DEFAULT_ASSIGNEE
+          value: support@example.com

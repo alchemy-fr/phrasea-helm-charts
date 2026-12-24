@@ -45,13 +45,12 @@ spec:
         {{- end }}
         terminationMessagePolicy: FallbackToLogsOnError
         volumeMounts:
+        # The image keeps its data in /var/lib/postgresql/<major>/docker.
         - name: data
-          mountPath: "/var/lib/postgresql/data"
-        {{- if .persistence.enabled }}
-        {{- if .persistence.subPath }}
+          mountPath: /var/lib/postgresql
+          {{- if and .persistence.enabled .persistence.subPath }}
           subPath: {{ .persistence.subPath }}
-        {{- end }}
-        {{- end }}
+          {{- end }}
         envFrom:
         - secretRef:
             name: {{ include "secretName.postgresql" $ }}

@@ -14,11 +14,17 @@ type: application
 
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
-version: 3.0.0-beta.4
+version: 5.1.0
 
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application.
-appVersion: 5.0.0
+appVersion: 5.1.0
+
+annotations:
+  # Phrasea versions this chart can deploy: the rendering fails when "repository.tag" is a version out of this range
+  # (templates/app-version-check.yaml). Raise the lower bound when the chart starts relying on a newer Phrasea.
+  # The "-0" suffixes make the pre-releases comparable, the same way in Helm 3 and Helm 4.
+  phrasea.alchemy.fr/supported-app-versions: ">=5.1.0-0 <6.0.0-0"
 
 dependencies:
   - name: elasticsearch
@@ -26,7 +32,7 @@ dependencies:
     repository: "https://helm.elastic.co"
     condition: elasticsearch.enabled
   - name: phrasea-parade
-    version: "0.10.0-helm-parade"
+    version: "0.12.9"
     repository: "oci://122649456891.dkr.ecr.eu-west-3.amazonaws.com/ps-parade-charts"
     alias: parade
     condition: parade.enabled

@@ -91,6 +91,27 @@ Usage: {{ include "phrasea.np.rolePeer" (dict "ctx" $ "role" "php" "app" "databo
 {{- end -}}
 
 {{/*
+NetworkPolicyPeers of the pods of the enabled dependency charts (parade): they reach Keycloak
+(KEYCLOAK_INTERNAL_URL of their bootstrap Job), PostgreSQL (their database in the bundled instance)
+and Mailpit (SMTP) in the cluster.
+Their app.kubernetes.io/name label is the alias of the dependency (the Chart.Name seen by the sub-chart), unless its
+nameOverride is set.
+Usage: include "phrasea.np.dependencyPeers" $
+*/}}
+{{- define "phrasea.np.dependencyPeers" -}}
+{{- range $app := list "parade" }}
+{{- with index $.Values $app }}
+{{- if .enabled }}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+      app.kubernetes.io/name: {{ .nameOverride | default $app | trunc 63 | trimSuffix "-" | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
 spec.podSelector of a NetworkPolicy: the pods of one tier of the release.
 Usage: {{ include "phrasea.np.podSelector" (dict "ctx" $ "tier" "keycloak") | nindent 2 }}
 */}}
@@ -141,6 +162,25 @@ resource names (<uname>-credentials...).
 {{- end -}}
 
 {{/*
+"true" when the bundled Elasticsearch already runs with its security enabled and is ready: its readiness probe
+authenticates as "elastic", so the elasticsearch-setup Job can reach it before the upgrade.
+Reads the running StatefulSet (lookup): always empty with helm template or --dry-run.
+*/}}
+{{- define "elasticsearch.securedAndReady" -}}
+{{- with lookup "apps/v1" "StatefulSet" .Release.Namespace (include "phrasea.elasticsearch.uname" .) }}
+{{- $secured := false }}
+{{- range (index .spec.template.spec.containers 0).env }}
+{{- if and (eq .name "xpack.security.enabled") (eq (toString .value) "true") }}
+{{- $secured = true }}
+{{- end }}
+{{- end }}
+{{- if and $secured (gt (int (dig "status" "readyReplicas" 0 .)) 0) -}}
+true
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Pull secrets of the Phrasea pods: the static image.pullSecret and/or the
 private ECR Secret kept up to date by the ecrTokenRefresher CronJob.
 */}}
@@ -158,6 +198,63 @@ imagePullSecrets:
 
 {{- define "secretName.rabbitmq" -}}
 {{- .Values.rabbitmq.externalSecretName | default "rabbitmq-secret" -}}
+{{- end }}
+
+{{/*
+PersistentVolumeClaim of the embedded RabbitMQ: rabbitmq.persistence.existingClaim, or the one of the chart, suffixed
+with rabbitmq.persistence.generation when set. Empty without persistence.
+The generation must be a string: a number does not keep the form it was written in (4.10 is read as 4.1, 20261223 is
+printed 2.0261223e+07), which would name another volume than the expected one.
+*/}}
+{{- define "rabbitmq.claimName" -}}
+{{- with .Values.rabbitmq.persistence }}
+{{- if .enabled }}
+{{- if .existingClaim }}
+{{- .existingClaim }}
+{{- else }}
+{{- $generation := "" }}
+{{- if not (kindIs "invalid" .generation) }}
+{{- if not (typeIs "string" .generation) }}
+{{- fail (printf "rabbitmq.persistence.generation is not a string (read as %v): quote it in a values file (generation: \"4.3\"), use --set-string on the command line" .generation) }}
+{{- end }}
+{{- $generation = .generation }}
+{{- end }}
+{{- if and $generation (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $generation)) }}
+{{- fail (printf "rabbitmq.persistence.generation %q: lowercase letters, digits, \"-\" and \".\" only, each part between two dots starting and ending with a letter or a digit" $generation) }}
+{{- end }}
+{{- $claim := printf "%s-rabbitmq%s" (include "ps.fullname" $) (ternary (printf "-%s" $generation) "" (ne $generation "")) }}
+{{- if gt (len $claim) 253 }}
+{{- fail (printf "rabbitmq.persistence.generation %q: the volume name %q is longer than 253 characters" $generation $claim) }}
+{{- end }}
+{{- $claim }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+"true" when the upgrade starts the embedded RabbitMQ on another volume than the running one: another claim
+(rabbitmq.persistence.generation, existingClaim or persistence changed), or another image without persistence.
+The pre-upgrade run of the configurator then leaves RabbitMQ alone: the RabbitMQ in place is about to be replaced by an
+empty one, and may be a version the configurator refuses. Its post-upgrade run configures the new one.
+Reads the running Deployment (lookup): always empty with helm template or --dry-run.
+*/}}
+{{- define "rabbitmq.volumeRenewed" -}}
+{{- if .Values.rabbitmq.enabled }}
+{{- with lookup "apps/v1" "Deployment" .Release.Namespace "rabbitmq" }}
+{{- $liveClaim := "" }}
+{{- range .spec.template.spec.volumes }}
+{{- if and (eq .name "data") .persistentVolumeClaim }}
+{{- $liveClaim = .persistentVolumeClaim.claimName }}
+{{- end }}
+{{- end }}
+{{- $claim := include "rabbitmq.claimName" $ }}
+{{- $liveImage := (index .spec.template.spec.containers 0).image }}
+{{- if or (ne $liveClaim $claim) (and (not $claim) (ne $liveImage $.Values.rabbitmq.image)) -}}
+true
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- define "secretName.postgresql" -}}
 {{- .Values.postgresql.externalSecretName | default "postgresql-secret" -}}
@@ -532,6 +629,11 @@ ingressClassName: {{ . }}
 {{- end }}
 {{- end }}
 
+{{/*
+Container of the configurator. A context holding a "skipRabbitmqConfigure" key (the root context merged into a dict)
+disables the RabbitMQ configuration, whatever configurator.configure.rabbitmq.
+Usage: {{ include "configurator.containerSpecs" $ }}
+*/}}
 {{- define "configurator.containerSpecs" -}}
 name: configurator
 image: {{ .Values.repository.baseUrl }}/ps-configurator:{{ .Values.repository.tag }}
@@ -546,7 +648,12 @@ env:
   value: {{ .Values.security.verifyHost | quote }}
 - name: AUTH_DB_NAME
   value: {{ .Values.auth.database.name | quote }}
-{{- range $key, $value := .Values.configurator.configure }}
+{{- $configure := .Values.configurator.configure }}
+{{- if hasKey . "skipRabbitmqConfigure" }}
+{{- /* set on a copy: merge would take false for an empty value and keep the configured one */ -}}
+{{- $configure = set (deepCopy $configure) "rabbitmq" false }}
+{{- end }}
+{{- range $key, $value := $configure }}
 - name: CONFIGURATOR_CONFIGURE_{{ upper $key }}
   value: {{ $value | quote }}
 {{- end }}
@@ -554,6 +661,12 @@ env:
   value: {{ .Values.configurator.database.name | quote }}
 - name: CONFIGURATOR_SERVICE_WAIT_TIMEOUT
   value: {{ .Values.configurator.serviceWaitTimeout | quote }}
+- name: MIGRATE_WAIT_TIMEOUT
+  value: {{ .Values.stack.migrations.waitTimeout | quote }}
+{{- with .Values.configurator.presets }}
+- name: CONFIGURATOR_PRESETS
+  value: {{ . | quote }}
+{{- end }}
 - name: KEYCLOAK_ADMIN_PASSWORD_IS_DEFINITIVE
   value: {{ .Values.keycloak.defaultAdmin.passwordIsDefinitive | quote }}
 - name: KC_REALM_HTML_DISPLAY_NAME
@@ -598,6 +711,8 @@ env:
   value: {{ .Values.keycloak.realm.adminEventExpiration | toString | quote }}
 - name: RABBITMQ_CONSOLE_URL
   value: {{ .Values.rabbitmq.consoleUrl | quote }}
+- name: RABBITMQ_CONSUMER_TIMEOUTS
+  value: {{ .Values.rabbitmq.consumerTimeouts | default "" | quote }}
 - name: CONFIGURATOR_S3_BUCKET_NAME
   value: {{ .Values.configurator.s3.bucketName | quote }}
 - name: S3_ENDPOINT
@@ -655,6 +770,10 @@ env:
 - name: DATABOX_EXPOSE_INTEGRATION_CLIENT_ID
   value: {{ . | quote }}
 {{- end }}
+{{- with .Values.databox.desktopApp.clientId }}
+- name: DATABOX_DESKTOP_CLIENT_ID
+  value: {{ . | quote }}
+{{- end }}
 {{- with .Values.keycloak.defaultAdmin.email }}
 - name: DEFAULT_ADMIN_EMAIL
   value: {{ . | quote }}
@@ -703,4 +822,76 @@ envFrom:
     secretKeyRef:
       name: {{ $secretName }}
       key: {{ $mapping.secretKey }}
+{{- end }}
+
+{{/*
+Container of the migrate Job of a PHP app (bin/migrate.sh).
+Usage: {{ include "migrate.appContainerSpecs" (dict "app" $appName "ctx" . "glob" $) }}
+*/}}
+{{- define "migrate.appContainerSpecs" -}}
+{{- $appName := .app }}
+{{- $ctx := .ctx }}
+{{- $glob := .glob -}}
+name: {{ $appName }}-php-job
+image: {{ $glob.Values.repository.baseUrl }}/ps-{{ $appName }}-api-php:{{ $glob.Values.repository.tag }}
+imagePullPolicy: {{ $glob.Values.repository.imagePullPolicy }}
+terminationMessagePolicy: FallbackToLogsOnError
+env:
+- name: PHP_MEMORY_LIMIT
+  value: {{ $glob.Values.stack.migrations.phpMemoryLimit | quote }}
+- name: MIGRATE_WAIT_TIMEOUT
+  value: {{ $glob.Values.stack.migrations.waitTimeout | quote }}
+{{- include "envRef.phpApp" . }}
+{{- include "envRef.configuratorSecrets" $glob }}
+envFrom:
+{{- include "envFrom.phpApp" $glob }}
+{{- include "envFrom.rabbitmq" $glob }}
+{{- include "envFrom.postgresql" $glob }}
+{{- if $ctx.adminOAuthClient }}
+- secretRef:
+    name: {{ $ctx.adminOAuthClient.externalSecretName | default (printf "%s-admin-oauth-client-secret" $appName) }}
+{{- end }}
+{{- if eq $appName "databox" }}
+- secretRef:
+    name: {{ include "secretName.elasticsearch" $glob }}
+{{- end }}
+- configMapRef:
+    name: {{ $appName }}-api-config
+{{- end }}
+
+{{/*
+Job installing or upgrading a component (bin/migrate.sh), as the Helm hooks of "hooks".
+The script can be run again safely, so a failed Job is retried and the same Job serves several hooks.
+"app" is set for the Jobs of an application only (phrasea.alchemy.fr/app label). "name" overrides the name of the Job,
+<component>-migrate by default: its pods keep the tier <component>-migrate.
+Usage: {{ include "migrate.job" (dict "glob" $ "component" "configurator" "hooks" (list "post-install" "pre-upgrade") "weight" 0 "container" (include "configurator.containerSpecs" $)) }}
+*/}}
+{{- define "migrate.job" -}}
+{{- $glob := .glob -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .name | default (printf "%s-migrate" .component) }}
+  annotations:
+    "helm.sh/hook": {{ join "," .hooks }}
+    "helm.sh/hook-weight": {{ .weight | toString | quote }}
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  template:
+    metadata:
+      labels:
+        app: phrasea
+        tier: {{ .component }}-migrate
+        {{- include "phrasea.podLabels" (dict "ctx" $glob "role" "php" "app" .app) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "imagePullSecrets" $glob | indent 6 }}
+      {{- if $glob.Values.nodeSelector }}
+      nodeSelector: {{ toYaml $glob.Values.nodeSelector | nindent 8 }}
+      {{- end }}
+      containers:
+      - {{- .container | nindent 8 }}
+        args: ["bin/migrate.sh"]
+      restartPolicy: Never
+  backoffLimit: 3
 {{- end }}

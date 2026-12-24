@@ -1,0 +1,27 @@
+suite: configuration shared by the clients
+templates:
+  - config/client-configmap.yaml
+values:
+  - ../.dummy.values.yaml
+tests:
+  - it: shares the theme cookies on the domain of the stack by default
+    asserts:
+      - equal:
+          path: data.PHRASEA_COOKIE_DOMAIN
+          value: local
+
+  - it: shares the theme cookies on the configured parent domain
+    set:
+      stack.cookieDomain: example.com
+    asserts:
+      - equal:
+          path: data.PHRASEA_COOKIE_DOMAIN
+          value: example.com
+
+  - it: shares no theme cookie without a cookie domain
+    set:
+      stack.cookieDomain: null
+    asserts:
+      - equal:
+          path: data.PHRASEA_COOKIE_DOMAIN
+          value: ""

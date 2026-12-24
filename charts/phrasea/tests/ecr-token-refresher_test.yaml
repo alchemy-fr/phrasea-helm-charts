@@ -1,0 +1,42 @@
+suite: ECR token refresher
+templates:
+  - ecr-token-refresher/ecr-token-refresher.yaml
+values:
+  - ../.dummy.values.yaml
+set:
+  ecrTokenRefresher.enabled: true
+  ecrTokenRefresher.registry: 123456789012.dkr.ecr.eu-west-3.amazonaws.com
+  ecrTokenRefresher.awsAccessKeyId: access-key-id
+  ecrTokenRefresher.awsSecretAccessKey: secret-access-key
+tests:
+  - it: runs a fixed version of the AWS CLI by default
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^amazon/aws-cli:\d+\.\d+\.\d+$
+        documentSelector:
+          path: kind
+          value: Job
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          pattern: ^amazon/aws-cli:\d+\.\d+\.\d+$
+        documentSelector:
+          path: kind
+          value: CronJob
+
+  - it: takes another image
+    set:
+      ecrTokenRefresher.image: registry.example.com/aws-cli:2.44.8
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/aws-cli:2.44.8
+        documentSelector:
+          path: kind
+          value: Job
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/aws-cli:2.44.8
+        documentSelector:
+          path: kind
+          value: CronJob
