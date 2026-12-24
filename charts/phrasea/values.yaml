@@ -275,7 +275,7 @@ keycloak:
   image:
     repository: public.ecr.aws/b2s9z7l1/ps-keycloak
     # __SET_ME__  Set a fixed version, do not use "latest" in production
-    tag: latest
+    tag: 26.8.4
     pullPolicy: IfNotPresent
   autoConnectIdP:
   masterAdmin:
