@@ -41,7 +41,7 @@ spec:
           defaultMode: 0777
       containers:
       - name: {{ $jobName }}
-        image: {{ $.Values.repository.baseUrl }}/ps-uploader-api-php:{{ $.Values.repository.tag }}
+        image: {{ include "phrasea.image" (dict "root" $ "name" "ps-uploader-api-php") }}
         imagePullPolicy: {{ $.Values.repository.imagePullPolicy }}
         args: ["/setup/job.sh"]
         terminationMessagePolicy: FallbackToLogsOnError

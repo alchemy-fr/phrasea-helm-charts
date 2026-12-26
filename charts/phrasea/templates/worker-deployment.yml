@@ -38,7 +38,7 @@ spec:
       {{- end }}
       containers:
       - name: {{ .name }}
-        image: {{ $.Values.repository.baseUrl }}/ps-{{ $appName }}-worker:{{ $.Values.repository.tag }}
+        image: {{ include "phrasea.image" (dict "root" $ "name" (printf "ps-%s-worker" $appName)) }}
         imagePullPolicy: {{ $.Values.repository.imagePullPolicy }}
         {{- if eq "true" (include "ps.resourceQuota" (dict "local" $app.worker.resourceQuota "global" $.Values.resourceQuota)) }}
         resources:

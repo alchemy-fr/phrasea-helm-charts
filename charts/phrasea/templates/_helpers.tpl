@@ -181,6 +181,18 @@ true
 {{- end }}
 
 {{/*
+Quoted image of a Phrasea component: "<repository.baseUrl>/<name>:<repository.tag>".
+Quoted so that the manifest stays valid YAML when repository.tag is empty: helm lint ignores the fail of
+app-version-check.yaml and renders the other templates with an empty tag, where an unquoted "image: <base>/<name>:"
+cannot be parsed. A tool that lints the chart before all of its values are known (repository.tag included) can then
+lint it; the rendering of the release still fails on the missing version.
+Usage: {{ include "phrasea.image" (dict "root" $ "name" "ps-dashboard") }}
+*/}}
+{{- define "phrasea.image" -}}
+{{- printf "%s/%s:%s" .root.Values.repository.baseUrl .name (.root.Values.repository.tag | default "" | toString) | quote -}}
+{{- end }}
+
+{{/*
 Pull secrets of the Phrasea pods: the static image.pullSecret and/or the
 private ECR Secret kept up to date by the ecrTokenRefresher CronJob.
 */}}
@@ -636,7 +648,7 @@ Usage: {{ include "configurator.containerSpecs" $ }}
 */}}
 {{- define "configurator.containerSpecs" -}}
 name: configurator
-image: {{ .Values.repository.baseUrl }}/ps-configurator:{{ .Values.repository.tag }}
+image: {{ include "phrasea.image" (dict "root" . "name" "ps-configurator") }}
 imagePullPolicy: {{ .Values.repository.imagePullPolicy }}
 terminationMessagePolicy: FallbackToLogsOnError
 env:
@@ -833,7 +845,7 @@ Usage: {{ include "migrate.appContainerSpecs" (dict "app" $appName "ctx" . "glob
 {{- $ctx := .ctx }}
 {{- $glob := .glob -}}
 name: {{ $appName }}-php-job
-image: {{ $glob.Values.repository.baseUrl }}/ps-{{ $appName }}-api-php:{{ $glob.Values.repository.tag }}
+image: {{ include "phrasea.image" (dict "root" $glob "name" (printf "ps-%s-api-php" $appName)) }}
 imagePullPolicy: {{ $glob.Values.repository.imagePullPolicy }}
 terminationMessagePolicy: FallbackToLogsOnError
 env:

@@ -27,7 +27,7 @@ spec:
       {{- end }}
       containers:
       - name: {{ $appName }}-php-job
-        image: {{ $.Values.repository.baseUrl }}/ps-{{ $appName }}-api-php:{{ $.Values.repository.tag }}
+        image: {{ include "phrasea.image" (dict "root" $ "name" (printf "ps-%s-api-php" $appName)) }}
         imagePullPolicy: {{ $.Values.repository.imagePullPolicy }}
         args: 
           - /srv/app/bin/console

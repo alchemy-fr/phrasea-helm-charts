@@ -4,7 +4,7 @@
 {{- if and $.Values.stack.running $app.enabled $app.scheduler $app.scheduler.enabled }}
 {{- with $app }}
 {{- $tplArgs := dict "app" $appName "ctx" . "glob" $ }}
-{{- $image := printf "%s/ps-%s-worker:%s" $.Values.repository.baseUrl $appName $.Values.repository.tag }}
+{{- $image := include "phrasea.image" (dict "root" $ "name" (printf "ps-%s-worker" $appName)) }}
 {{- $resources := "" }}
 {{- if eq "true" (include "ps.resourceQuota" (dict "local" .scheduler.resourceQuota "global" $.Values.resourceQuota)) }}
 {{- $resources = dict "resources" .scheduler.resources | toYaml }}

@@ -23,7 +23,7 @@ spec:
       {{- end }}
       containers:
       - name: uploader-client
-        image: {{ $.Values.repository.baseUrl }}/ps-uploader-client:{{ $.Values.repository.tag }}
+        image: {{ include "phrasea.image" (dict "root" $ "name" "ps-uploader-client") }}
         imagePullPolicy: {{ $.Values.repository.imagePullPolicy }}
         {{- if eq "true" (include "ps.resourceQuota" (dict "local" $.Values.uploader.client.resourceQuota "global" $.Values.resourceQuota)) }}
         resources:
