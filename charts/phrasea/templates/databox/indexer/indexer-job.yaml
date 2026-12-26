@@ -44,7 +44,7 @@ spec:
       restartPolicy: Never
       containers:
       - name: databox-indexer-{{ .name }}
-        image: {{ $.Values.repository.baseUrl }}/ps-databox-indexer:{{ $.Values.repository.tag }}
+        image: {{ include "phrasea.image" (dict "root" $ "name" "ps-databox-indexer") }}
         imagePullPolicy: {{ $.Values.repository.imagePullPolicy }}
         args: [{{ .argument | quote }}, {{ .location | quote }}]
         resources:
